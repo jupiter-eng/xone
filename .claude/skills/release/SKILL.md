@@ -1,6 +1,6 @@
 ---
 name: release
-description: Prepare a xone release (vX.Y.Z): pin the version, tidy up the CHANGELOG, open the release PR, and stop there -- the tagging is done by the user on the release button in GitHub Actions. Use it when the user says "prepare a release" or "open the release PR", or when this version needs the CHANGELOG reviewed by hand or carries an incompatible change. For a fully automatic run all the way to the tags being pushed, with no button to press, use the `ship` skill.
+description: Prepare a xone release (vX.Y.Z): pin the version, tidy up the CHANGELOG, open the release PR, and stop there -- the tagging is done by the user on the release button in GitHub Actions. Use it when the user says "prepare a release" or "open the release PR", or when this version needs the CHANGELOG reviewed by hand or carries an incompatible change. For a fully automatic run all the way to the tags being pushed, with no button to press, use the `release-auto` skill.
 ---
 
 # Preparing a release
