@@ -480,6 +480,7 @@ func TestNew_MySQL_TLSBlockApplies(t *testing.T) {
 		{"ServerName set to the domain on the certificate", xtls.Config{Enable: true, CAFile: p.caFile, ServerName: "db.internal"}, true, "authentication to "},
 		{"without CAFile the system roots are used and a self-signed certificate fails", xtls.Config{Enable: true}, false, "certificate"},
 		{"ServerName does not match the certificate", xtls.Config{Enable: true, CAFile: p.caFile, ServerName: "other.internal"}, false, "certificate"},
+		{"ca_only ignores a ServerName the certificate does not name", xtls.Config{Enable: true, CAFile: p.caFile, ServerName: "other.internal", CAFileVerifyMode: xtls.CAOnly}, true, "authentication to "},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -499,6 +500,40 @@ func TestNew_MySQL_TLSBlockApplies(t *testing.T) {
 				t.Errorf("TLS connections completing the handshake at the server want>0=%v, got=%d", c.viaTLS, n)
 			}
 		})
+	}
+}
+
+// go-sql-driver fills in the SNI only while InsecureSkipVerify is off, and ca_only turns it on, so
+// openMySQLTLS fills it in itself: the server must still see the host it was reached by.
+func TestNew_MySQL_CAOnlySendsTheHostAsSNI(t *testing.T) {
+	p := newPKI(t)
+	var mu sync.Mutex
+	var sni []string
+	addr, s := fakeMySQL(t, &tls.Config{
+		Certificates: []tls.Certificate{p.server},
+		GetConfigForClient: func(h *tls.ClientHelloInfo) (*tls.Config, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			sni = append(sni, h.ServerName)
+			return nil, nil
+		},
+	})
+	_, port, _ := net.SplitHostPort(addr)
+	// a host name, since crypto/tls never sends an IP address as SNI
+	cfg := mysqlTLSCfg(net.JoinHostPort("localhost", port), xtls.Config{Enable: true, CAFile: p.caFile, CAFileVerifyMode: xtls.CAOnly})
+	_, _, err := New(context.Background(), cfg)
+	if err == nil || !strings.Contains(err.Error(), "authentication to ") {
+		t.Fatalf("the handshake must pass and the fake server's 1045 come back, got=%v", err)
+	}
+	if n, _, _ := s.get(); n == 0 {
+		t.Fatal("no TLS handshake completed, so this test checks nothing about SNI")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	for _, got := range sni {
+		if got != "localhost" {
+			t.Fatalf("every handshake must announce the host it connects to, got sni=%q", sni)
+		}
 	}
 }
 

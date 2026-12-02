@@ -118,7 +118,7 @@ and a consumer module outside the repository.
   integrations may import it;
 - `init()` appears only in integration packages;
 - caps on the number of exported APIs: 15 for the root package, 6 for `xhook`, 6 for `xconfig`,
-  3 for `xonetest`, 3 for `xtls`;
+  3 for `xonetest`, 4 for `xtls`;
 - an integration package has to export `New` and must not import the root package; `example/` must
   not import `internal/` (a caller cannot import it);
 - **every config field is written into the `## Configuration` section of its module's README** (the

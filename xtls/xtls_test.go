@@ -10,6 +10,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"errors"
+	"log"
 	"log/slog"
 	"math/big"
 	"net"
@@ -97,6 +98,10 @@ func handshake(t *testing.T, srv, client *tls.Config) (uint16, error) {
 		return 0, err
 	}
 	defer conn.Close()
+	// Under TLS 1.3 the session ticket follows the handshake and is taken in only by a read; the
+	// server closes right after the handshake, so the read returns at once
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	_, _ = conn.Read(make([]byte, 1))
 	return conn.ConnectionState().Version, nil
 }
 
@@ -107,21 +112,21 @@ func TestValidate_NonsensicalCombosFailAtConfigRead(t *testing.T) {
 		"client certificate set without Enable": {CertFile: "c.pem", KeyFile: "k.pem"},
 		"only CertFile":                         {Enable: true, CertFile: "c.pem"},
 		"only KeyFile":                          {Enable: true, KeyFile: "k.pem"},
-		"Verify set without Enable":             {CAFileVerifyMode: CAOnly},
-		"an unknown Verify":                     {Enable: true, CAFile: "ca.pem", CAFileVerifyMode: "none"},
-		"Verify ca_only without CAFile":         {Enable: true, CAFileVerifyMode: CAOnly},
+		"CAFileVerifyMode set without Enable":   {CAFileVerifyMode: CAOnly},
+		"an unknown CAFileVerifyMode":           {Enable: true, CAFile: "ca.pem", CAFileVerifyMode: "none"},
+		"ca_only without CAFile":                {Enable: true, CAFileVerifyMode: CAOnly},
 	} {
 		if err := c.Validate(); err == nil {
 			t.Errorf("%s: must be an error", name)
 		}
 	}
 	for name, c := range map[string]Config{
-		"the zero value":                 {},
-		"Enable alone":                   {Enable: true},
-		"a matching client certificate":  {Enable: true, CertFile: "c.pem", KeyFile: "k.pem"},
-		"Verify full spelled out":        {Enable: true, CAFileVerifyMode: Full, ServerName: "db.internal"},
-		"Verify ca_only with CAFile":     {Enable: true, CAFile: "ca.pem", CAFileVerifyMode: CAOnly},
-		"Verify ca_only with ServerName": {Enable: true, CAFile: "ca.pem", CAFileVerifyMode: CAOnly, ServerName: "db.internal"},
+		"the zero value":                {},
+		"Enable alone":                  {Enable: true},
+		"a matching client certificate": {Enable: true, CertFile: "c.pem", KeyFile: "k.pem"},
+		"full spelled out":              {Enable: true, CAFileVerifyMode: Full, ServerName: "db.internal"},
+		"ca_only with CAFile":           {Enable: true, CAFile: "ca.pem", CAFileVerifyMode: CAOnly},
+		"ca_only with ServerName":       {Enable: true, CAFile: "ca.pem", CAFileVerifyMode: CAOnly, ServerName: "db.internal"},
 	} {
 		if err := c.Validate(); err != nil {
 			t.Errorf("%s: must not be an error, got=%v", name, err)
@@ -268,7 +273,7 @@ func selfSignedCA(t *testing.T) (*x509.Certificate, *ecdsa.PrivateKey, string) {
 	return ca, key, p
 }
 
-func TestBuild_VerifyCAChecksTheChainButNotTheName(t *testing.T) {
+func TestBuild_CAOnlyChecksTheChainButNotTheName(t *testing.T) {
 	ca, caKey, caFile := selfSignedCA(t)
 	otherCA, otherKey, otherCAFile := selfSignedCA(t)
 	valid := namelessServer(t, ca, caKey, time.Now().Add(time.Hour))
@@ -301,7 +306,7 @@ func TestBuild_VerifyCAChecksTheChainButNotTheName(t *testing.T) {
 	}
 }
 
-func TestBuild_VerifyCAFollowsIntermediates(t *testing.T) {
+func TestBuild_CAOnlyFollowsIntermediates(t *testing.T) {
 	root, rootKey, rootFile := selfSignedCA(t)
 	interKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	interTpl := &x509.Certificate{
@@ -326,12 +331,18 @@ func TestBuild_VerifyCAFollowsIntermediates(t *testing.T) {
 }
 
 // Under CAOnly a ServerName is sent as SNI but never compared, and Build says so.
-func TestBuild_VerifyCAWarnsThatServerNameIsNotChecked(t *testing.T) {
+func TestBuild_CAOnlyWarnsThatServerNameIsNotChecked(t *testing.T) {
 	ca, caKey, caFile := selfSignedCA(t)
 	var buf bytes.Buffer
-	old := slog.Default()
+	old, oldOut := slog.Default(), log.Writer()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
-	t.Cleanup(func() { slog.SetDefault(old) })
+	// SetDefault also points the log package at the new handler, and restoring the built-in default
+	// does not point it back (log/slog SetDefault, go1.27): without the second line every later log
+	// and slog record of this test binary still lands in buf
+	t.Cleanup(func() {
+		slog.SetDefault(old)
+		log.SetOutput(oldOut)
+	})
 
 	cfg, err := Config{Enable: true, CAFile: caFile, CAFileVerifyMode: CAOnly, ServerName: "other.internal"}.Build()
 	if err != nil {
@@ -356,40 +367,46 @@ func TestBuild_VerifyCAWarnsThatServerNameIsNotChecked(t *testing.T) {
 	}
 }
 
-// The chain check must also run on a resumed session.
-func TestBuild_VerifyCAChecksResumedSessions(t *testing.T) {
+// The chain check must also run on a resumed session: TLS 1.2 resumes from a session ticket and
+// TLS 1.3 from a PSK, two separate paths in crypto/tls.
+func TestBuild_CAOnlyChecksResumedSessions(t *testing.T) {
 	ca, caKey, caFile := selfSignedCA(t)
-	cfg, err := Config{Enable: true, CAFile: caFile, CAFileVerifyMode: CAOnly}.Build()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.VerifyConnection == nil {
-		t.Fatal("CAOnly must check the chain in VerifyConnection, which also runs on resumption")
-	}
-	cfg.ClientSessionCache = tls.NewLRUClientSessionCache(1)
-	srv := &tls.Config{Certificates: []tls.Certificate{namelessServer(t, ca, caKey, time.Now().Add(time.Hour))}, MaxVersion: tls.VersionTLS12}
-	calls, resumed := 0, false
-	verify := cfg.VerifyConnection
-	cfg.VerifyConnection = func(cs tls.ConnectionState) error {
-		calls++
-		resumed = resumed || cs.DidResume
-		return verify(cs)
-	}
-	for range 2 {
-		if _, err := handshake(t, srv, cfg); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if !resumed {
-		t.Fatal("the second handshake did not resume, so this test checks nothing about resumption")
-	}
-	if calls != 2 {
-		t.Fatalf("the chain must be checked on every handshake including the resumed one, checked %d times", calls)
+	server := namelessServer(t, ca, caKey, time.Now().Add(time.Hour))
+	for _, v := range []uint16{tls.VersionTLS12, tls.VersionTLS13} {
+		t.Run(tls.VersionName(v), func(t *testing.T) {
+			cfg, err := Config{Enable: true, CAFile: caFile, CAFileVerifyMode: CAOnly}.Build()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.VerifyConnection == nil {
+				t.Fatal("CAOnly must check the chain in VerifyConnection, which also runs on resumption")
+			}
+			cfg.ClientSessionCache = tls.NewLRUClientSessionCache(1)
+			srv := &tls.Config{Certificates: []tls.Certificate{server}, MinVersion: v, MaxVersion: v}
+			calls, resumed := 0, false
+			verify := cfg.VerifyConnection
+			cfg.VerifyConnection = func(cs tls.ConnectionState) error {
+				calls++
+				resumed = resumed || cs.DidResume
+				return verify(cs)
+			}
+			for range 2 {
+				if _, err := handshake(t, srv, cfg); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if !resumed {
+				t.Fatal("the second handshake did not resume, so this test checks nothing about resumption")
+			}
+			if calls != 2 {
+				t.Fatalf("the chain must be checked on every handshake including the resumed one, checked %d times", calls)
+			}
+		})
 	}
 }
 
 // The connection probes stop retrying on this error type.
-func TestBuild_VerifyCARejectionIsACertificateVerificationError(t *testing.T) {
+func TestBuild_CAOnlyRejectionIsACertificateVerificationError(t *testing.T) {
 	ca, caKey, _ := selfSignedCA(t)
 	_, _, otherCAFile := selfSignedCA(t)
 	cfg, err := Config{Enable: true, CAFile: otherCAFile, CAFileVerifyMode: CAOnly}.Build()
@@ -403,7 +420,7 @@ func TestBuild_VerifyCARejectionIsACertificateVerificationError(t *testing.T) {
 	}
 }
 
-func TestBuild_VerifyFullIsTheDefault(t *testing.T) {
+func TestBuild_FullIsTheDefaultVerifyMode(t *testing.T) {
 	p := newPKI(t)
 	for _, v := range []VerifyMode{Default, Full} {
 		cfg, err := Config{Enable: true, CAFile: p.caFile, CAFileVerifyMode: v}.Build()

@@ -58,6 +58,11 @@ Callers only write it in the config file; `xtls.Config` appears in code only whe
 |---|---|
 | `(Config) Validate() error` | Checks the combinations that do not make sense (each module's `Validate` calls it) |
 | `(Config) Build() (*tls.Config, error)` | Validates first, then reads the certificate files and assembles a `*tls.Config`; with TLS off it returns nil |
+| `type VerifyMode string` | The type of `CAFileVerifyMode`, with the constants `Full` (`"full"`), `CAOnly` (`"ca_only"`) and `Default` (`""`, which verifies like `Full`) |
+
+Under `ca_only` the `*tls.Config` that `Build` returns has `InsecureSkipVerify` on and checks the chain in its
+`VerifyConnection` alone. A caller adding a check of its own must wrap that function and call it, never replace it:
+replacing it leaves nothing verified at all.
 
 ## Notes
 
@@ -72,6 +77,18 @@ Callers only write it in the config file; `xtls.Config` appears in code only whe
   `config`, and nothing is connected to at all.
 - A rejected certificate is not retried: another attempt means the same certificate and the same verdict. What each
   driver reports and how long it takes is in ["Behavior (measured)"](#behavior-measured).
+
+## Observability
+
+### Logs
+
+| Message | Level | Fields |
+|---|---|---|
+| `xtls ServerName is sent as SNI only, CAFileVerifyMode ca_only does not check the name` | WARN | `server_name` |
+
+- It is written by `Build` when `CAFileVerifyMode: ca_only` and a `ServerName` are both set, once per call: an
+  instance logs it when it is built, and XKafka builds its TLS once for the producer and once more for each
+  `Consume`.
 
 ## Behavior (measured)
 
@@ -125,6 +142,8 @@ plaintext** (a server unwilling to do TLS is reported as `server refused TLS con
 |---|---|---|
 | `TLS fields are set but TLS.Enable is false` | `CAFile` or another field is set without `Enable` | Add `Enable: true`, or remove those fields |
 | `TLS.CertFile and TLS.KeyFile must be set together` | Only half of the client certificate is configured | Set both |
+| `TLS.CAFileVerifyMode must be full or ca_only, got="…"` | `CAFileVerifyMode` holds another value | Write `full` or `ca_only`, or leave it empty (`full`) |
+| `TLS.CAFileVerifyMode: ca_only requires TLS.CAFile` | `ca_only` is set without `CAFile`: against the system roots any publicly issued certificate would pass | Put the CA that signs this server into `CAFile` |
 | `the DSN sets sslmode while the TLS block is enabled; configure TLS in one place only` | A PG DSN or `Postgres.Params` holds an `ssl*` parameter while the TLS block is on | Pick one of the two |
 | `the DSN sets tls while the TLS block is enabled` | A MySQL DSN sets `tls=` (even `tls=false`) | Pick one of the two |
 | `the DSN sets allowFallbackToPlaintext while the TLS block is enabled` | A MySQL DSN sets `allowFallbackToPlaintext=` (even `=false`) | Remove it from the DSN: a TLS block never falls back to plaintext |
@@ -135,4 +154,5 @@ plaintext** (a server unwilling to do TLS is reported as `server refused TLS con
 | `read TLS.CAFile: …` / `TLS.CAFile … contains no PEM certificate` / `load TLS.CertFile / TLS.KeyFile: …` | A certificate file cannot be read, is not PEM, or the certificate and the key do not match | Check the path and the file contents |
 | `x509: certificate signed by unknown authority` | The server certificate is not signed by a CA in `CAFile` (the system roots when `CAFile` is empty) | Put the signing CA into `CAFile` |
 | `x509: certificate is valid for …, not …` | The name on the certificate does not match the connection address | Set `ServerName` when connecting by IP |
+| `x509: certificate is not valid for any names` / `cannot validate certificate for … because it doesn't contain any IP SANs` | The server certificate names no usable host (MySQL's auto-generated one, say) | Put its CA into `CAFile` and set `CAFileVerifyMode: ca_only` |
 | `remote error: tls: certificate required` / `unknown certificate authority` | The server wants a client certificate, and none was sent or it was not signed by a CA it accepts | Set `CertFile` / `KeyFile`, signed by a CA the server accepts |

@@ -111,9 +111,13 @@ func (c Config) Validate() error {
 //
 // Reading the certificate files happens here: an unreadable file, or one holding no certificate,
 // is reported here rather than at the first handshake. The ServerName returned is exactly the one
-// from the configuration, and empty when it was not set -- the drivers that connect with it (pgx,
-// filled in by xgorm; go-sql-driver; go-redis; net/http) each supply it from the connection
+// from the configuration, and empty when it was not set -- the drivers that connect with it (pgx
+// and go-sql-driver, filled in by xgorm; go-redis; net/http) each supply it from the connection
 // address.
+//
+// Under CAFileVerifyMode: ca_only the returned config has InsecureSkipVerify on, and the chain is
+// checked by its VerifyConnection alone: a caller adding its own check must wrap that function and
+// call it, never replace it, or nothing is verified at all.
 func (c Config) Build() (*tls.Config, error) {
 	if err := c.Validate(); err != nil {
 		return nil, err
@@ -151,9 +155,13 @@ func (c Config) Build() (*tls.Config, error) {
 	return cfg, nil
 }
 
-// verifyChain repeats crypto/tls's certificate check (x509.Certificate.Verify) without a DNSName,
-// so everything is checked except the server name. Build turns the built-in check off with
-// InsecureSkipVerify, since that one always compares the name.
+// verifyChain runs the x509.Certificate.Verify call at the heart of crypto/tls's certificate check
+// without a DNSName, so the chain to roots, the validity period and the server-authentication usage
+// are checked and the server name is not. Build turns the built-in check off with
+// InsecureSkipVerify, since that one always compares the name. Two things of the built-in check are
+// not repeated: it verifies at the current time (a tls.Config.Time set by a caller is not seen),
+// and it does not narrow the chains to FIPS-approved ones while FIPS 140-3 mode is on
+// (GODEBUG=fips140=on; crypto/tls fipsAllowedChains, go1.27).
 func verifyChain(roots *x509.CertPool) func(tls.ConnectionState) error {
 	return func(cs tls.ConnectionState) error {
 		if len(cs.PeerCertificates) == 0 {
