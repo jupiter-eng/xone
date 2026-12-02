@@ -855,6 +855,10 @@
                   "type": "string",
                   "description": "is the CA certificate used to verify the server certificate (PEM, several are allowed). It defaults to empty, which uses the system roots. When it is set, **only** the CAs in that file are accepted and the system roots no longer take part. A self-signed certificate goes here."
                 },
+                "CAFileVerifyMode": {
+                  "type": "string",
+                  "description": "is how the server certificate is checked against the CAs: full (the default, also when empty) checks the chain, the validity period and the name; ca_only skips the name, for certificates that name no usable host (MySQL's auto-generated one, say). ca_only requires CAFile, which must sign for this server alone; a ServerName under ca_only is only sent as SNI, and Build logs a warning that it is not checked."
+                },
                 "CertFile": {
                   "type": "string",
                   "description": "is the client certificate (PEM), set together with KeyFile when the server wants mutual authentication. It defaults to empty."
@@ -1043,6 +1047,10 @@
                         "type": "string",
                         "description": "is the CA certificate used to verify the server certificate (PEM, several are allowed). It defaults to empty, which uses the system roots. When it is set, **only** the CAs in that file are accepted and the system roots no longer take part. A self-signed certificate goes here."
                       },
+                      "CAFileVerifyMode": {
+                        "type": "string",
+                        "description": "is how the server certificate is checked against the CAs: full (the default, also when empty) checks the chain, the validity period and the name; ca_only skips the name, for certificates that name no usable host (MySQL's auto-generated one, say). ca_only requires CAFile, which must sign for this server alone; a ServerName under ca_only is only sent as SNI, and Build logs a warning that it is not checked."
+                      },
                       "CertFile": {
                         "type": "string",
                         "description": "is the client certificate (PEM), set together with KeyFile when the server wants mutual authentication. It defaults to empty."
@@ -1185,6 +1193,10 @@
               "type": "string",
               "description": "is the CA certificate used to verify the server certificate (PEM, several are allowed). It defaults to empty, which uses the system roots. When it is set, **only** the CAs in that file are accepted and the system roots no longer take part. A self-signed certificate goes here."
             },
+            "CAFileVerifyMode": {
+              "type": "string",
+              "description": "is how the server certificate is checked against the CAs: full (the default, also when empty) checks the chain, the validity period and the name; ca_only skips the name, for certificates that name no usable host (MySQL's auto-generated one, say). ca_only requires CAFile, which must sign for this server alone; a ServerName under ca_only is only sent as SNI, and Build logs a warning that it is not checked."
+            },
             "CertFile": {
               "type": "string",
               "description": "is the client certificate (PEM), set together with KeyFile when the server wants mutual authentication. It defaults to empty."
@@ -1321,6 +1333,10 @@
                   "type": "string",
                   "description": "is the CA certificate used to verify the server certificate (PEM, several are allowed). It defaults to empty, which uses the system roots. When it is set, **only** the CAs in that file are accepted and the system roots no longer take part. A self-signed certificate goes here."
                 },
+                "CAFileVerifyMode": {
+                  "type": "string",
+                  "description": "is how the server certificate is checked against the CAs: full (the default, also when empty) checks the chain, the validity period and the name; ca_only skips the name, for certificates that name no usable host (MySQL's auto-generated one, say). ca_only requires CAFile, which must sign for this server alone; a ServerName under ca_only is only sent as SNI, and Build logs a warning that it is not checked."
+                },
                 "CertFile": {
                   "type": "string",
                   "description": "is the client certificate (PEM), set together with KeyFile when the server wants mutual authentication. It defaults to empty."
@@ -1455,6 +1471,10 @@
                       "CAFile": {
                         "type": "string",
                         "description": "is the CA certificate used to verify the server certificate (PEM, several are allowed). It defaults to empty, which uses the system roots. When it is set, **only** the CAs in that file are accepted and the system roots no longer take part. A self-signed certificate goes here."
+                      },
+                      "CAFileVerifyMode": {
+                        "type": "string",
+                        "description": "is how the server certificate is checked against the CAs: full (the default, also when empty) checks the chain, the validity period and the name; ca_only skips the name, for certificates that name no usable host (MySQL's auto-generated one, say). ca_only requires CAFile, which must sign for this server alone; a ServerName under ca_only is only sent as SNI, and Build logs a warning that it is not checked."
                       },
                       "CertFile": {
                         "type": "string",
@@ -1768,6 +1788,10 @@
                   "type": "string",
                   "description": "is the CA certificate used to verify the server certificate (PEM, several are allowed). It defaults to empty, which uses the system roots. When it is set, **only** the CAs in that file are accepted and the system roots no longer take part. A self-signed certificate goes here."
                 },
+                "CAFileVerifyMode": {
+                  "type": "string",
+                  "description": "is how the server certificate is checked against the CAs: full (the default, also when empty) checks the chain, the validity period and the name; ca_only skips the name, for certificates that name no usable host (MySQL's auto-generated one, say). ca_only requires CAFile, which must sign for this server alone; a ServerName under ca_only is only sent as SNI, and Build logs a warning that it is not checked."
+                },
                 "CertFile": {
                   "type": "string",
                   "description": "is the client certificate (PEM), set together with KeyFile when the server wants mutual authentication. It defaults to empty."
@@ -1930,6 +1954,10 @@
                       "CAFile": {
                         "type": "string",
                         "description": "is the CA certificate used to verify the server certificate (PEM, several are allowed). It defaults to empty, which uses the system roots. When it is set, **only** the CAs in that file are accepted and the system roots no longer take part. A self-signed certificate goes here."
+                      },
+                      "CAFileVerifyMode": {
+                        "type": "string",
+                        "description": "is how the server certificate is checked against the CAs: full (the default, also when empty) checks the chain, the validity period and the name; ca_only skips the name, for certificates that name no usable host (MySQL's auto-generated one, say). ca_only requires CAFile, which must sign for this server alone; a ServerName under ca_only is only sent as SNI, and Build logs a warning that it is not checked."
                       },
                       "CertFile": {
                         "type": "string",

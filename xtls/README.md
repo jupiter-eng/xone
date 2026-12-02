@@ -2,7 +2,8 @@
 
 The client TLS block: TLS for the outbound connections of XGorm / XRedis / XHttp / XKafka is written as the same `TLS:` block (a core module, `xtls.Config`), and the fields, the defaults and the validation rules exist only once.
 
-- Certificates are always verified, there is no switch to skip verification, and the minimum is TLS 1.2
+- The certificate chain is always verified, there is no switch to skip verification, and the minimum is TLS 1.2;
+  `CAFileVerifyMode: ca_only` leaves out the name check only
 - While the TLS block is on there is no fallback to plaintext
 - A misconfigured combination fails while the config is read; the certificate files are read when the instance is built
 
@@ -36,9 +37,16 @@ XRedis:
     CertFile: /etc/ssl/client.pem     # the client certificate, set together with KeyFile when the server wants mutual authentication
     KeyFile: /etc/ssl/client-key.pem
     ServerName: redis.internal        # the name the certificate is verified against. Empty = the host part of the connection address
+    CAFileVerifyMode: full            # full (default) / ca_only: full checks the chain and the name, ca_only the chain only
 ```
 
 - When `CAFile` is set, **only** the CAs in that file are accepted and the system roots no longer take part. A self-signed certificate goes here.
+- `CAFileVerifyMode: ca_only` is for a server whose certificate names no host, or a host the client does not connect by: MySQL's
+  auto-generated certificate carries a fixed common name and no subject alternative name, and a managed database
+  reached by private IP may name only a domain. The chain, the validity period and the server-authentication usage
+  are still checked; only the name is not. It requires `CAFile`: whatever those CAs sign is accepted whatever it
+  names, so they must be CAs that sign for this server alone, never the system roots. A `ServerName` is only sent as
+  SNI, and building the client logs `xtls ServerName is sent as SNI only, CAFileVerifyMode ca_only does not check the name` (WARN).
 - For finer control (cipher suites, custom verification), go around the configuration and build a native client.
 - The server-side `TLS:` block (XGin, XEcho) is a different set of fields: `CertFile`, `KeyFile`, `ClientCAFile` and `MinVersion`, with no `Enable` (configuring a certificate turns it on). See [XGin](../xgin/README.md#configuration).
 
@@ -50,6 +58,11 @@ Callers only write it in the config file; `xtls.Config` appears in code only whe
 |---|---|
 | `(Config) Validate() error` | Checks the combinations that do not make sense (each module's `Validate` calls it) |
 | `(Config) Build() (*tls.Config, error)` | Validates first, then reads the certificate files and assembles a `*tls.Config`; with TLS off it returns nil |
+| `type VerifyMode string` | The type of `CAFileVerifyMode`, with the constants `Full` (`"full"`), `CAOnly` (`"ca_only"`) and `Default` (`""`, which verifies like `Full`) |
+
+Under `ca_only` the `*tls.Config` that `Build` returns has `InsecureSkipVerify` on and checks the chain in its
+`VerifyConnection` alone. A caller adding a check of its own must wrap that function and call it, never replace it:
+replacing it leaves nothing verified at all.
 
 ## Notes
 
@@ -64,6 +77,18 @@ Callers only write it in the config file; `xtls.Config` appears in code only whe
   `config`, and nothing is connected to at all.
 - A rejected certificate is not retried: another attempt means the same certificate and the same verdict. What each
   driver reports and how long it takes is in ["Behavior (measured)"](#behavior-measured).
+
+## Observability
+
+### Logs
+
+| Message | Level | Fields |
+|---|---|---|
+| `xtls ServerName is sent as SNI only, CAFileVerifyMode ca_only does not check the name` | WARN | `server_name` |
+
+- It is written by `Build` when `CAFileVerifyMode: ca_only` and a `ServerName` are both set, once per call: an
+  instance logs it when it is built, and XKafka builds its TLS once for the producer and once more for each
+  `Consume`.
 
 ## Behavior (measured)
 
@@ -96,6 +121,14 @@ Two things that only measuring made clear:
   `xgorm go-sql-driver log` record (whose `detail` is
   `packets.go:58 remote error: tls: unknown certificate authority`).
 
+**`CAFileVerifyMode: ca_only` against MySQL's auto-generated certificate** (mysql 8.4.4, go-sql-driver v1.10.1, measured by hand
+against a local container): the server certificate carries a fixed common name and no subject alternative name. With
+its own `ca.pem` in `CAFile`, XGorm connects by IP and by host name alike (`Ssl_cipher=TLS_AES_128_GCM_SHA256`). The CA
+of another such instance -- the same common name, a different key -- is rejected in 4-5ms and not retried, reported as
+`tls: failed to verify certificate: x509: certificate signed by unknown authority`. The default `full` cannot connect
+at all: `cannot validate certificate for 127.0.0.1 because it doesn't contain any IP SANs` by IP, and
+`certificate is not valid for any names` by host name.
+
 **Without a TLS block the defaults of the two database drivers are far apart**: pgx (a DSN without `sslmode`, that is
 `prefer`) connecting to a PG with ssl enabled still goes through TLS (`pg_stat_ssl` shows `ssl=t`), but **the server
 certificate is not verified at all** -- a certificate signed by an unrelated CA connects just as well, and a server
@@ -109,6 +142,8 @@ plaintext** (a server unwilling to do TLS is reported as `server refused TLS con
 |---|---|---|
 | `TLS fields are set but TLS.Enable is false` | `CAFile` or another field is set without `Enable` | Add `Enable: true`, or remove those fields |
 | `TLS.CertFile and TLS.KeyFile must be set together` | Only half of the client certificate is configured | Set both |
+| `TLS.CAFileVerifyMode must be full or ca_only, got="…"` | `CAFileVerifyMode` holds another value | Write `full` or `ca_only`, or leave it empty (`full`) |
+| `TLS.CAFileVerifyMode: ca_only requires TLS.CAFile` | `ca_only` is set without `CAFile`: against the system roots any publicly issued certificate would pass | Put the CA that signs this server into `CAFile` |
 | `the DSN sets sslmode while the TLS block is enabled; configure TLS in one place only` | A PG DSN or `Postgres.Params` holds an `ssl*` parameter while the TLS block is on | Pick one of the two |
 | `the DSN sets tls while the TLS block is enabled` | A MySQL DSN sets `tls=` (even `tls=false`) | Pick one of the two |
 | `the DSN sets allowFallbackToPlaintext while the TLS block is enabled` | A MySQL DSN sets `allowFallbackToPlaintext=` (even `=false`) | Remove it from the DSN: a TLS block never falls back to plaintext |
@@ -119,4 +154,5 @@ plaintext** (a server unwilling to do TLS is reported as `server refused TLS con
 | `read TLS.CAFile: …` / `TLS.CAFile … contains no PEM certificate` / `load TLS.CertFile / TLS.KeyFile: …` | A certificate file cannot be read, is not PEM, or the certificate and the key do not match | Check the path and the file contents |
 | `x509: certificate signed by unknown authority` | The server certificate is not signed by a CA in `CAFile` (the system roots when `CAFile` is empty) | Put the signing CA into `CAFile` |
 | `x509: certificate is valid for …, not …` | The name on the certificate does not match the connection address | Set `ServerName` when connecting by IP |
+| `x509: certificate is not valid for any names` / `cannot validate certificate for … because it doesn't contain any IP SANs` | The server certificate names no usable host (MySQL's auto-generated one, say) | Put its CA into `CAFile` and set `CAFileVerifyMode: ca_only` |
 | `remote error: tls: certificate required` / `unknown certificate authority` | The server wants a client certificate, and none was sent or it was not signed by a CA it accepts | Set `CertFile` / `KeyFile`, signed by a CA the server accepts |

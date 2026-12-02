@@ -114,14 +114,14 @@ x=$(api ./xconfig)
 tt=$(api ./xonetest)
 [ "$tt" -le 3 ] || fail "xonetest has $tt public APIs, above the limit of 3"
 # xtls is the TLS block the client integrations share: one configuration type plus two methods, one
-# validating and one assembling a *tls.Config.
+# validating and one assembling a *tls.Config, and the VerifyMode type its CAFileVerifyMode field takes.
 # It appears inside a caller's configuration structs (xredis.ClientConfig.TLS) and is a permanent API
 # just the same.
 # The server side (xgin's and xecho's TLS block, with ClientCAFile / MinVersion) has a different
 # shape, lives in internal/web, and is not added here
 tl=$(api ./xtls)
-[ "$tl" -le 3 ] || fail "xtls has $tl public APIs, above the limit of 3"
-echo "✓ public APIs: the root package ${a} (limit 15), xhook ${r} (limit 6), xconfig ${x} (limit 6), xonetest ${tt} (limit 3), xtls ${tl} (limit 3)"
+[ "$tl" -le 4 ] || fail "xtls has $tl public APIs, above the limit of 4"
+echo "✓ public APIs: the root package ${a} (limit 15), xhook ${r} (limit 6), xconfig ${x} (limit 6), xonetest ${tt} (limit 3), xtls ${tl} (limit 4)"
 
 # ---- 6. An integration must export the pure constructor New and must not reference the root
 # package ----

@@ -255,6 +255,9 @@ mutate("the connection config of a MySQL TLS block pins away the plaintext fallb
        swap('\tdc.AllowFallbackToPlaintext = false\n', ''))
 mutate("the MySQL connection config carries the TLS block", "xgorm/tls.go", "./xgorm", "TestNew_MySQL_TLS",
        swap('\tdc.TLS = cfg.Clone()\n', ''))
+# go-sql-driver fills in the SNI only while InsecureSkipVerify is off; left to it, ca_only sends none.
+mutate("under ca_only MySQL still announces the host as SNI", "xgorm/tls.go", "./xgorm", "TestNew_MySQL_CAOnlySendsTheHostAsSNI",
+       swap('\tif dc.TLS.ServerName == "" {\n', '\tif false && dc.TLS.ServerName == "" {\n'))
 mutate("with Log off GORM does not write to standard output itself", "xgorm/xgorm.go", "./xgorm", "TestNew",
        swap('gormCfg.Logger = logger.Discard','gormCfg.Logger = logger.Default'))
 

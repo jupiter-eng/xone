@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net"
 	"regexp"
 	"slices"
 	"strconv"
@@ -183,9 +184,10 @@ func checkMySQLTLS(dsn string, cfg *mysqldriver.Config) error {
 // openMySQLTLS is MySQL's OpenTLS: parse the DSN, put cfg into the driver's connection
 // configuration, and build the pool through a connector.
 //
-// An unset ServerName is filled in by the driver from the host part of Addr (go-sql-driver
-// v1.10.1 Config.normalize, which NewConnector calls). Version detection still moves to Ready, for
-// the reason given under openMySQL.
+// An unset ServerName is filled in here from the host part of Addr. The driver does the same in
+// Config.normalize (go-sql-driver v1.10.1), but only while InsecureSkipVerify is off, and
+// CAFileVerifyMode: ca_only turns it on: left to the driver, ca_only would send no SNI at all.
+// Version detection still moves to Ready, for the reason given under openMySQL.
 //
 // The pool is built right here: when gorm.Open's Initialize fails it closes it for us, and any
 // failure after that is closed by open (the same one db.DB() returns, as on the Open path).
@@ -195,6 +197,11 @@ func openMySQLTLS(dsn string, cfg *tls.Config) (gorm.Dialector, error) {
 		return nil, errMalformedDSN // the driver's error is not passed on, for the reason given under resolveMySQL
 	}
 	dc.TLS = cfg.Clone()
+	if dc.TLS.ServerName == "" {
+		if host, _, err := net.SplitHostPort(dc.Addr); err == nil {
+			dc.TLS.ServerName = host
+		}
+	}
 	// A backstop: checkMySQLTLS already rejected this parameter in the DSN, and pinning it here
 	// again means that when the server (or a man in the middle) withholds CLIENT_SSL the result is
 	// ErrNoTLS rather than a fallback to plaintext

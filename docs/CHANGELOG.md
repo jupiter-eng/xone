@@ -10,6 +10,15 @@ follow [Semantic Versioning](https://semver.org/). Every module shares one versi
 
 ## [Unreleased]
 
+### Added
+
+- **xtls: `CAFileVerifyMode: ca_only` checks the server certificate's chain but not its name.** For servers whose
+  certificate names no host or a host the client does not connect by, such as MySQL's
+  auto-generated certificate (a fixed common name, no subject alternative name). The chain up to
+  `CAFile`, the validity period and the server-authentication usage are still checked, on resumed
+  sessions too. It requires `CAFile`; a `ServerName` is only sent as SNI, with a warning. The default, `full`,
+  is unchanged. It applies to every module with a `TLS:` block (XGorm, XRedis, XHttp, XKafka).
+
 ## [v1.5.0] - 2026-11-19
 
 ### Added

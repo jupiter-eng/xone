@@ -72,6 +72,7 @@ XGorm:
     CertFile: ""
     KeyFile: ""
     ServerName: ""
+    CAFileVerifyMode: ""   # "" = full: chain and name; ca_only: chain against CAFile only
 ```
 
 **Several instances** go under `Clients`, each with the same fields as above; anything left out uses the defaults above:

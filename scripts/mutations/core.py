@@ -594,6 +594,25 @@ mutate("the TLS ServerName is passed down", "xtls/xtls.go", ".", "TestBuild_CAFi
        swap('ServerName: c.ServerName}', '}'))
 mutate("TLS is at least 1.2", "xtls/xtls.go", ".", "TestBuild_MinTLS12AndVerifies",
        swap('MinVersion: tls.VersionTLS12, ', ''))
+# CAFileVerifyMode: ca_only drops the name check and nothing else: an unknown value and a ca_only without its own CA (the
+# system roots would accept any public certificate) are refused, and a ServerName nobody checks is
+# warned about
+mutate("an unknown TLS.CAFileVerifyMode is refused", "xtls/xtls.go", ".", "TestValidate_NonsensicalCombosFailAtConfigRead",
+       swap('\tif !slices.Contains(verifyModes, c.CAFileVerifyMode) {', '\tif !slices.Contains(verifyModes, Default) {'))
+mutate("TLS.CAFileVerifyMode ca_only requires CAFile", "xtls/xtls.go", ".", "TestValidate_NonsensicalCombosFailAtConfigRead",
+       swap('\tif c.CAFileVerifyMode == CAOnly && c.CAFile == "" {', '\tif false {'))
+mutate("TLS.CAFileVerifyMode ca_only warns that ServerName is not checked", "xtls/xtls.go", ".", "TestBuild_CAOnlyWarnsThatServerNameIsNotChecked",
+       swap('\t\tif c.ServerName != "" {\n\t\t\tslog.Warn(', '\t\tif false {\n\t\t\tslog.Warn('))
+mutate("TLS.CAFileVerifyMode ca_only still checks the chain", "xtls/xtls.go", ".", "TestBuild_CAOnly",
+       swap('\t\tcfg.VerifyConnection = verifyChain(cfg.RootCAs)\n', ''))
+mutate("TLS.CAFileVerifyMode ca_only builds the chain through the intermediates", "xtls/xtls.go", ".", "TestBuild_CAOnlyFollowsIntermediates",
+       swap('Intermediates: inter}', '}'))
+mutate("TLS.CAFileVerifyMode ca_only drops the name check", "xtls/xtls.go", ".", "TestBuild_CAOnlyChecksTheChainButNotTheName",
+       swap('\t\tcfg.InsecureSkipVerify = true\n', ''))
+mutate("a TLS.CAFileVerifyMode ca_only rejection is a CertificateVerificationError", "xtls/xtls.go", ".", "TestBuild_CAOnlyRejectionIsACertificateVerificationError",
+       swap('\t\t\treturn &tls.CertificateVerificationError{UnverifiedCertificates: cs.PeerCertificates, Err: err}\n', '\t\t\treturn err\n'))
+mutate("TLS.CAFileVerifyMode full is untouched", "xtls/xtls.go", ".", "TestBuild_FullIsTheDefaultVerifyMode",
+       swap('\tif c.CAFileVerifyMode == CAOnly {\n\t\t// the built-in', '\tif c.CAFileVerifyMode != "x" {\n\t\t// the built-in'))
 # A rejected certificate is like a wrong password: another attempt means the same certificate. The
 # PG / MySQL / Redis connection probes all go through here
 mutate("a rejected certificate is not retried", "internal/xclient/probe.go", ".", "TestProbe",
