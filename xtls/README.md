@@ -2,7 +2,8 @@
 
 The client TLS block: TLS for the outbound connections of XGorm / XRedis / XHttp / XKafka is written as the same `TLS:` block (a core module, `xtls.Config`), and the fields, the defaults and the validation rules exist only once.
 
-- The certificate chain is always verified, there is no switch to skip verification, and the minimum is TLS 1.2; `Verify: ca` leaves out the name check only
+- The certificate chain is always verified, there is no switch to skip verification, and the minimum is TLS 1.2;
+  `CAFileVerifyMode: ca_only` leaves out the name check only
 - While the TLS block is on there is no fallback to plaintext
 - A misconfigured combination fails while the config is read; the certificate files are read when the instance is built
 
@@ -36,16 +37,16 @@ XRedis:
     CertFile: /etc/ssl/client.pem     # the client certificate, set together with KeyFile when the server wants mutual authentication
     KeyFile: /etc/ssl/client-key.pem
     ServerName: redis.internal        # the name the certificate is verified against. Empty = the host part of the connection address
-    Verify: full                      # full (default) / ca: full checks the chain and the name, ca the chain only
+    CAFileVerifyMode: full            # full (default) / ca_only: full checks the chain and the name, ca_only the chain only
 ```
 
 - When `CAFile` is set, **only** the CAs in that file are accepted and the system roots no longer take part. A self-signed certificate goes here.
-- `Verify: ca` is for a server whose certificate names no host, or a host the client does not connect by: MySQL's
+- `CAFileVerifyMode: ca_only` is for a server whose certificate names no host, or a host the client does not connect by: MySQL's
   auto-generated certificate carries a fixed common name and no subject alternative name, and a managed database
   reached by private IP may name only a domain. The chain, the validity period and the server-authentication usage
   are still checked; only the name is not. It requires `CAFile`: whatever those CAs sign is accepted whatever it
   names, so they must be CAs that sign for this server alone, never the system roots. A `ServerName` is only sent as
-  SNI, and building the client logs `xtls ServerName is sent as SNI only, Verify ca does not check the name` (WARN).
+  SNI, and building the client logs `xtls ServerName is sent as SNI only, CAFileVerifyMode ca_only does not check the name` (WARN).
 - For finer control (cipher suites, custom verification), go around the configuration and build a native client.
 - The server-side `TLS:` block (XGin, XEcho) is a different set of fields: `CertFile`, `KeyFile`, `ClientCAFile` and `MinVersion`, with no `Enable` (configuring a certificate turns it on). See [XGin](../xgin/README.md#configuration).
 
@@ -103,7 +104,7 @@ Two things that only measuring made clear:
   `xgorm go-sql-driver log` record (whose `detail` is
   `packets.go:58 remote error: tls: unknown certificate authority`).
 
-**`Verify: ca` against MySQL's auto-generated certificate** (mysql 8.4.4, go-sql-driver v1.10.1, measured by hand
+**`CAFileVerifyMode: ca_only` against MySQL's auto-generated certificate** (mysql 8.4.4, go-sql-driver v1.10.1, measured by hand
 against a local container): the server certificate carries a fixed common name and no subject alternative name. With
 its own `ca.pem` in `CAFile`, XGorm connects by IP and by host name alike (`Ssl_cipher=TLS_AES_128_GCM_SHA256`). The CA
 of another such instance -- the same common name, a different key -- is rejected in 4-5ms and not retried, reported as

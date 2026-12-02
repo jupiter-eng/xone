@@ -107,21 +107,21 @@ func TestValidate_NonsensicalCombosFailAtConfigRead(t *testing.T) {
 		"client certificate set without Enable": {CertFile: "c.pem", KeyFile: "k.pem"},
 		"only CertFile":                         {Enable: true, CertFile: "c.pem"},
 		"only KeyFile":                          {Enable: true, KeyFile: "k.pem"},
-		"Verify set without Enable":             {Verify: "ca"},
-		"an unknown Verify":                     {Enable: true, CAFile: "ca.pem", Verify: "none"},
-		"Verify ca without CAFile":              {Enable: true, Verify: "ca"},
+		"Verify set without Enable":             {CAFileVerifyMode: CAOnly},
+		"an unknown Verify":                     {Enable: true, CAFile: "ca.pem", CAFileVerifyMode: "none"},
+		"Verify ca_only without CAFile":         {Enable: true, CAFileVerifyMode: CAOnly},
 	} {
 		if err := c.Validate(); err == nil {
 			t.Errorf("%s: must be an error", name)
 		}
 	}
 	for name, c := range map[string]Config{
-		"the zero value":                {},
-		"Enable alone":                  {Enable: true},
-		"a matching client certificate": {Enable: true, CertFile: "c.pem", KeyFile: "k.pem"},
-		"Verify full spelled out":       {Enable: true, Verify: "full", ServerName: "db.internal"},
-		"Verify ca with CAFile":         {Enable: true, CAFile: "ca.pem", Verify: "ca"},
-		"Verify ca with ServerName":     {Enable: true, CAFile: "ca.pem", Verify: "ca", ServerName: "db.internal"},
+		"the zero value":                 {},
+		"Enable alone":                   {Enable: true},
+		"a matching client certificate":  {Enable: true, CertFile: "c.pem", KeyFile: "k.pem"},
+		"Verify full spelled out":        {Enable: true, CAFileVerifyMode: Full, ServerName: "db.internal"},
+		"Verify ca_only with CAFile":     {Enable: true, CAFile: "ca.pem", CAFileVerifyMode: CAOnly},
+		"Verify ca_only with ServerName": {Enable: true, CAFile: "ca.pem", CAFileVerifyMode: CAOnly, ServerName: "db.internal"},
 	} {
 		if err := c.Validate(); err != nil {
 			t.Errorf("%s: must not be an error, got=%v", name, err)
@@ -278,15 +278,15 @@ func TestBuild_VerifyCAChecksTheChainButNotTheName(t *testing.T) {
 		cfg    Config
 		ok     bool
 	}{
-		{"a certificate naming no host passes with its own CA", valid, Config{Enable: true, CAFile: caFile, Verify: "ca"}, true},
+		{"a certificate naming no host passes with its own CA", valid, Config{Enable: true, CAFile: caFile, CAFileVerifyMode: CAOnly}, true},
 		{"the same certificate fails the full check", valid, Config{Enable: true, CAFile: caFile, ServerName: "127.0.0.1"}, false},
-		{"trusting another CA with the same name rejects it", valid, Config{Enable: true, CAFile: otherCAFile, Verify: "ca"}, false},
+		{"trusting another CA with the same name rejects it", valid, Config{Enable: true, CAFile: otherCAFile, CAFileVerifyMode: CAOnly}, false},
 		{"a certificate from another CA with the same name is rejected",
-			namelessServer(t, otherCA, otherKey, time.Now().Add(time.Hour)), Config{Enable: true, CAFile: caFile, Verify: "ca"}, false},
+			namelessServer(t, otherCA, otherKey, time.Now().Add(time.Hour)), Config{Enable: true, CAFile: caFile, CAFileVerifyMode: CAOnly}, false},
 		{"an expired certificate is rejected",
-			namelessServer(t, ca, caKey, time.Now().Add(-time.Hour)), Config{Enable: true, CAFile: caFile, Verify: "ca"}, false},
+			namelessServer(t, ca, caKey, time.Now().Add(-time.Hour)), Config{Enable: true, CAFile: caFile, CAFileVerifyMode: CAOnly}, false},
 		{"a certificate meant for clients only is rejected",
-			namelessServer(t, ca, caKey, time.Now().Add(time.Hour), x509.ExtKeyUsageClientAuth), Config{Enable: true, CAFile: caFile, Verify: "ca"}, false},
+			namelessServer(t, ca, caKey, time.Now().Add(time.Hour), x509.ExtKeyUsageClientAuth), Config{Enable: true, CAFile: caFile, CAFileVerifyMode: CAOnly}, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -316,7 +316,7 @@ func TestBuild_VerifyCAFollowsIntermediates(t *testing.T) {
 	inter, _ := x509.ParseCertificate(interDER)
 	leaf := namelessServer(t, inter, interKey, time.Now().Add(time.Hour))
 	leaf.Certificate = append(leaf.Certificate, interDER)
-	cfg, err := Config{Enable: true, CAFile: rootFile, Verify: "ca"}.Build()
+	cfg, err := Config{Enable: true, CAFile: rootFile, CAFileVerifyMode: CAOnly}.Build()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -325,7 +325,7 @@ func TestBuild_VerifyCAFollowsIntermediates(t *testing.T) {
 	}
 }
 
-// Under ca a ServerName is sent as SNI but never compared, and Build says so.
+// Under CAOnly a ServerName is sent as SNI but never compared, and Build says so.
 func TestBuild_VerifyCAWarnsThatServerNameIsNotChecked(t *testing.T) {
 	ca, caKey, caFile := selfSignedCA(t)
 	var buf bytes.Buffer
@@ -333,7 +333,7 @@ func TestBuild_VerifyCAWarnsThatServerNameIsNotChecked(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
 	t.Cleanup(func() { slog.SetDefault(old) })
 
-	cfg, err := Config{Enable: true, CAFile: caFile, Verify: "ca", ServerName: "other.internal"}.Build()
+	cfg, err := Config{Enable: true, CAFile: caFile, CAFileVerifyMode: CAOnly, ServerName: "other.internal"}.Build()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -349,7 +349,7 @@ func TestBuild_VerifyCAWarnsThatServerNameIsNotChecked(t *testing.T) {
 		},
 	}
 	if _, err := handshake(t, srv, cfg); err != nil {
-		t.Fatalf("a ServerName the certificate does not name must not fail Verify ca: %v", err)
+		t.Fatalf("a ServerName the certificate does not name must not fail CAOnly: %v", err)
 	}
 	if sni != "other.internal" {
 		t.Fatalf("ServerName must still be sent as SNI, the server saw %q", sni)
@@ -359,12 +359,12 @@ func TestBuild_VerifyCAWarnsThatServerNameIsNotChecked(t *testing.T) {
 // The chain check must also run on a resumed session.
 func TestBuild_VerifyCAChecksResumedSessions(t *testing.T) {
 	ca, caKey, caFile := selfSignedCA(t)
-	cfg, err := Config{Enable: true, CAFile: caFile, Verify: "ca"}.Build()
+	cfg, err := Config{Enable: true, CAFile: caFile, CAFileVerifyMode: CAOnly}.Build()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if cfg.VerifyConnection == nil {
-		t.Fatal("Verify ca must check the chain in VerifyConnection, which also runs on resumption")
+		t.Fatal("CAOnly must check the chain in VerifyConnection, which also runs on resumption")
 	}
 	cfg.ClientSessionCache = tls.NewLRUClientSessionCache(1)
 	srv := &tls.Config{Certificates: []tls.Certificate{namelessServer(t, ca, caKey, time.Now().Add(time.Hour))}, MaxVersion: tls.VersionTLS12}
@@ -392,7 +392,7 @@ func TestBuild_VerifyCAChecksResumedSessions(t *testing.T) {
 func TestBuild_VerifyCARejectionIsACertificateVerificationError(t *testing.T) {
 	ca, caKey, _ := selfSignedCA(t)
 	_, _, otherCAFile := selfSignedCA(t)
-	cfg, err := Config{Enable: true, CAFile: otherCAFile, Verify: "ca"}.Build()
+	cfg, err := Config{Enable: true, CAFile: otherCAFile, CAFileVerifyMode: CAOnly}.Build()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -405,13 +405,13 @@ func TestBuild_VerifyCARejectionIsACertificateVerificationError(t *testing.T) {
 
 func TestBuild_VerifyFullIsTheDefault(t *testing.T) {
 	p := newPKI(t)
-	for _, v := range []string{"", "full"} {
-		cfg, err := Config{Enable: true, CAFile: p.caFile, Verify: v}.Build()
+	for _, v := range []VerifyMode{Default, Full} {
+		cfg, err := Config{Enable: true, CAFile: p.caFile, CAFileVerifyMode: v}.Build()
 		if err != nil {
 			t.Fatal(err)
 		}
 		if cfg.InsecureSkipVerify || cfg.VerifyConnection != nil {
-			t.Errorf("Verify=%q must leave crypto/tls's full check in place", v)
+			t.Errorf("CAFileVerifyMode=%q must leave crypto/tls's full check in place", v)
 		}
 	}
 }

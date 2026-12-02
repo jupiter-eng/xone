@@ -12,7 +12,7 @@ follow [Semantic Versioning](https://semver.org/). Every module shares one versi
 
 ### Added
 
-- **xtls: `Verify: ca` checks the server certificate's chain but not its name.** For servers whose
+- **xtls: `CAFileVerifyMode: ca_only` checks the server certificate's chain but not its name.** For servers whose
   certificate names no host or a host the client does not connect by, such as MySQL's
   auto-generated certificate (a fixed common name, no subject alternative name). The chain up to
   `CAFile`, the validity period and the server-authentication usage are still checked, on resumed
