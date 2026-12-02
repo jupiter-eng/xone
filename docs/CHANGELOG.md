@@ -10,6 +10,8 @@ follow [Semantic Versioning](https://semver.org/). Every module shares one versi
 
 ## [Unreleased]
 
+## [v1.6.0] - 2026-12-02
+
 ### Added
 
 - **xtls: `CAFileVerifyMode: ca_only` checks the server certificate's chain but not its name.** For servers whose
