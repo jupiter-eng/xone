@@ -68,6 +68,7 @@ XRedis:
     CertFile: ""
     KeyFile: ""
     ServerName: ""
+    Verify: ""                  # "" = full: chain and name; ca: chain against CAFile only
 ```
 
 **Several instances** go under `Clients`, each with the fields above, and whatever is left out takes the default above:

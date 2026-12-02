@@ -67,7 +67,8 @@ XHttp:
     CAFile: ""               # once set, only this CA is accepted: an https downstream on the public internet no longer verifies
     CertFile: ""
     KeyFile: ""
-    ServerName: ""           # once set, every downstream's certificate is verified against it
+    ServerName: ""           # once set, every downstream's certificate is verified against it (sent as SNI only under Verify: ca)
+    Verify: ""               # "" = full: chain and name; ca: chain against CAFile only
 ```
 
 The TLS block suits a client that calls one kind of internal downstream; to call the public internet as well, build

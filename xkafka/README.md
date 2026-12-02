@@ -115,6 +115,7 @@ XKafka:
     CertFile: ""
     KeyFile: ""
     ServerName: ""
+    Verify: ""                  # "" = full: chain and name; ca: chain against CAFile only
   Producer:
     Acks: all                   # all / leader / none; with all, idempotent writes are on, and the other two turn them off for you
     Linger: 10ms                # how long a batch waits at most; 0 = no waiting

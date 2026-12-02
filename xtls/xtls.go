@@ -8,15 +8,17 @@
 //	  CertFile: /etc/ssl/client.pem      # set together with KeyFile when the server wants mutual authentication
 //	  KeyFile: /etc/ssl/client-key.pem
 //	  ServerName: db.internal            # empty takes the host part of the connection address
+//	  Verify: full                       # full (default) checks the chain and the name; ca checks the chain only
 //
 // The fields, the defaults, the validation rules and the *tls.Config they build are identical
 // across those modules, so they are written once, here. Callers only write it in the config file;
 // xtls.Config appears in code only when calling a module's New directly.
 //
-// Only the few most common items are accepted, the minimum version is fixed at TLS 1.2 and
-// certificate verification is always on -- **there is no switch to skip it**; a self-signed
-// certificate goes into CAFile. For finer control (cipher suites, custom verification), go around
-// the configuration and build a native client; the framework does not stand in the way.
+// Only the few most common items are accepted, the minimum version is fixed at TLS 1.2 and the
+// certificate chain is always verified -- **there is no switch to skip it**; a self-signed
+// certificate goes into CAFile, and Verify: ca drops only the name check. For finer control
+// (cipher suites, custom verification), go around the configuration and build a native client;
+// the framework does not stand in the way.
 //
 // This package has no third-party dependencies.
 package xtls
@@ -26,7 +28,9 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
+	"slices"
 )
 
 // Config is the client side of a TLS setup. Its zero value means no TLS.
@@ -54,7 +58,16 @@ type Config struct {
 	// which takes the host part of the connection address; set it when connecting by IP to a
 	// certificate that names a domain.
 	ServerName string `yaml:"ServerName"`
+
+	// Verify is full (the default, also when empty) or ca. full checks the chain, the validity
+	// period and the name; ca skips the name, for certificates that name no usable host (MySQL's
+	// auto-generated one, say). ca requires CAFile, which must sign for this server alone; a
+	// ServerName under ca is only sent as SNI, and Build logs a warning that it is not checked.
+	Verify string `yaml:"Verify"`
 }
+
+// verifyModes are the values Config.Verify accepts.
+var verifyModes = []string{"", "full", "ca"}
 
 // Validate checks the combinations that do not make sense. Whether the files can be read is left
 // to Build.
@@ -70,6 +83,12 @@ func (c Config) Validate() error {
 	}
 	if (c.CertFile == "") != (c.KeyFile == "") {
 		return errors.New("TLS.CertFile and TLS.KeyFile must be set together")
+	}
+	if !slices.Contains(verifyModes, c.Verify) {
+		return fmt.Errorf("TLS.Verify must be full or ca, got=%q", c.Verify)
+	}
+	if c.Verify == "ca" && c.CAFile == "" {
+		return errors.New("TLS.Verify: ca requires TLS.CAFile; with the system roots any publicly issued certificate would pass")
 	}
 	return nil
 }
@@ -108,5 +127,32 @@ func (c Config) Build() (*tls.Config, error) {
 		}
 		cfg.Certificates = []tls.Certificate{cert}
 	}
+	if c.Verify == "ca" {
+		// verifyChain redoes crypto/tls's check minus the name; VerifyConnection also runs on
+		// resumed sessions, unlike VerifyPeerCertificate.
+		cfg.InsecureSkipVerify = true
+		cfg.VerifyConnection = verifyChain(cfg.RootCAs)
+		if c.ServerName != "" {
+			slog.Warn("xtls ServerName is sent as SNI only, Verify ca does not check the name", "server_name", c.ServerName)
+		}
+	}
 	return cfg, nil
+}
+
+// verifyChain checks the server certificate like crypto/tls does, without the name.
+func verifyChain(roots *x509.CertPool) func(tls.ConnectionState) error {
+	return func(cs tls.ConnectionState) error {
+		if len(cs.PeerCertificates) == 0 {
+			return errors.New("the server presented no certificate")
+		}
+		inter := x509.NewCertPool()
+		for _, c := range cs.PeerCertificates[1:] {
+			inter.AddCert(c)
+		}
+		if _, err := cs.PeerCertificates[0].Verify(x509.VerifyOptions{Roots: roots, Intermediates: inter}); err != nil {
+			// the type crypto/tls returns, which the connection probes treat as final
+			return &tls.CertificateVerificationError{UnverifiedCertificates: cs.PeerCertificates, Err: err}
+		}
+		return nil
+	}
 }

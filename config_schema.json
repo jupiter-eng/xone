@@ -874,6 +874,10 @@
                 "ServerName": {
                   "type": "string",
                   "description": "is the name the server certificate is verified against. It defaults to empty, which takes the host part of the connection address; set it when connecting by IP to a certificate that names a domain."
+                },
+                "Verify": {
+                  "type": "string",
+                  "description": "is full (the default, also when empty) or ca. full checks the chain, the validity period and the name; ca skips the name, for certificates that name no usable host (MySQL's auto-generated one, say). ca requires CAFile, which must sign for this server alone; a ServerName under ca is only sent as SNI, and Build logs a warning that it is not checked."
                 }
               },
               "additionalProperties": false
@@ -1062,6 +1066,10 @@
                       "ServerName": {
                         "type": "string",
                         "description": "is the name the server certificate is verified against. It defaults to empty, which takes the host part of the connection address; set it when connecting by IP to a certificate that names a domain."
+                      },
+                      "Verify": {
+                        "type": "string",
+                        "description": "is full (the default, also when empty) or ca. full checks the chain, the validity period and the name; ca skips the name, for certificates that name no usable host (MySQL's auto-generated one, say). ca requires CAFile, which must sign for this server alone; a ServerName under ca is only sent as SNI, and Build logs a warning that it is not checked."
                       }
                     },
                     "additionalProperties": false
@@ -1204,6 +1212,10 @@
             "ServerName": {
               "type": "string",
               "description": "is the name the server certificate is verified against. It defaults to empty, which takes the host part of the connection address; set it when connecting by IP to a certificate that names a domain."
+            },
+            "Verify": {
+              "type": "string",
+              "description": "is full (the default, also when empty) or ca. full checks the chain, the validity period and the name; ca skips the name, for certificates that name no usable host (MySQL's auto-generated one, say). ca requires CAFile, which must sign for this server alone; a ServerName under ca is only sent as SNI, and Build logs a warning that it is not checked."
             }
           },
           "additionalProperties": false
@@ -1340,6 +1352,10 @@
                 "ServerName": {
                   "type": "string",
                   "description": "is the name the server certificate is verified against. It defaults to empty, which takes the host part of the connection address; set it when connecting by IP to a certificate that names a domain."
+                },
+                "Verify": {
+                  "type": "string",
+                  "description": "is full (the default, also when empty) or ca. full checks the chain, the validity period and the name; ca skips the name, for certificates that name no usable host (MySQL's auto-generated one, say). ca requires CAFile, which must sign for this server alone; a ServerName under ca is only sent as SNI, and Build logs a warning that it is not checked."
                 }
               },
               "additionalProperties": false
@@ -1475,6 +1491,10 @@
                       "ServerName": {
                         "type": "string",
                         "description": "is the name the server certificate is verified against. It defaults to empty, which takes the host part of the connection address; set it when connecting by IP to a certificate that names a domain."
+                      },
+                      "Verify": {
+                        "type": "string",
+                        "description": "is full (the default, also when empty) or ca. full checks the chain, the validity period and the name; ca skips the name, for certificates that name no usable host (MySQL's auto-generated one, say). ca requires CAFile, which must sign for this server alone; a ServerName under ca is only sent as SNI, and Build logs a warning that it is not checked."
                       }
                     },
                     "additionalProperties": false
@@ -1787,6 +1807,10 @@
                 "ServerName": {
                   "type": "string",
                   "description": "is the name the server certificate is verified against. It defaults to empty, which takes the host part of the connection address; set it when connecting by IP to a certificate that names a domain."
+                },
+                "Verify": {
+                  "type": "string",
+                  "description": "is full (the default, also when empty) or ca. full checks the chain, the validity period and the name; ca skips the name, for certificates that name no usable host (MySQL's auto-generated one, say). ca requires CAFile, which must sign for this server alone; a ServerName under ca is only sent as SNI, and Build logs a warning that it is not checked."
                 }
               },
               "additionalProperties": false
@@ -1950,6 +1974,10 @@
                       "ServerName": {
                         "type": "string",
                         "description": "is the name the server certificate is verified against. It defaults to empty, which takes the host part of the connection address; set it when connecting by IP to a certificate that names a domain."
+                      },
+                      "Verify": {
+                        "type": "string",
+                        "description": "is full (the default, also when empty) or ca. full checks the chain, the validity period and the name; ca skips the name, for certificates that name no usable host (MySQL's auto-generated one, say). ca requires CAFile, which must sign for this server alone; a ServerName under ca is only sent as SNI, and Build logs a warning that it is not checked."
                       }
                     },
                     "additionalProperties": false
