@@ -1,5 +1,5 @@
 ---
-name: ship
+name: release-auto
 description: Release end to end (vX.Y.Z): pin the version, open the PR, wait for CI, merge, trigger the tagging, and confirm it installs, without stopping along the way. Use it when the user says "release it end to end", "ship v1.1.0" or "release it automatically". For stopping at the PR and pressing the tagging button yourself, use the `release` skill.
 ---
 
