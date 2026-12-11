@@ -10,6 +10,15 @@ follow [Semantic Versioning](https://semver.org/). Every module shares one versi
 
 ## [Unreleased]
 
+### Fixed
+
+- **xlog: the `XLog.Fields` comment and its `config_schema.json` description name the default fields
+  as they are written.** They still listed the names before v1.2.0's rename (`service`, `version`,
+  `hostname`, `pid`), so an editor using the schema suggested overriding a field by a name that no
+  longer exists. They now say `service_name`, `service_version`, `host_name` and `process_pid`. The
+  measured cost of those fields is updated with them: 110 bytes per line, not 88, and no extra
+  allocation (`xlog/README.md`).
+
 ## [v1.6.0] - 2026-12-02
 
 ### Added

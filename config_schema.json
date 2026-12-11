@@ -1548,7 +1548,7 @@
         },
         "Fields": {
           "type": "object",
-          "description": "are static fields carried on every log line. A value may take ${VAR} from the environment, such as the POD_NAME and NODE_NAME K8s injects through the Downward API; ${VAR:} is an empty string when unset, and a field with an empty string is not written. The framework already carries service (XApp.Name), version (XApp.Version), hostname (the host name, which is the Pod name in K8s) and pid. A name written here wins, and writing an empty string drops that default field. These values are computed and serialized once at startup: measured, the default 4 (with a hostname as long as a Pod name) add 88 bytes per line, and neither time nor allocations are measurably different (BenchmarkHandle_WithIdentityFields against BenchmarkHandle_Bare).",
+          "description": "are static fields carried on every log line. A value may take ${VAR} from the environment, such as the POD_NAME and NODE_NAME K8s injects through the Downward API; ${VAR:} is an empty string when unset, and a field with an empty string is not written. The framework already carries service_name (XApp.Name), service_version (XApp.Version), host_name (the host name, which is the Pod name in K8s) and process_pid. A name written here wins, and writing an empty string drops that default field (host_name: \"\"). These values are computed and serialized once at startup: measured on Go 1.27.5, the default 4 (with a host name as long as a Pod name) add 110 bytes per line; with three more Fields a line still allocates nothing and takes about 5% longer (BenchmarkHandle_WithIdentityFields against BenchmarkHandle_Bare).",
           "additionalProperties": {
             "type": "string"
           }
