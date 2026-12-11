@@ -10,6 +10,8 @@ follow [Semantic Versioning](https://semver.org/). Every module shares one versi
 
 ## [Unreleased]
 
+## [v1.6.1] - 2026-12-11
+
 ### Fixed
 
 - **xlog: the `XLog.Fields` comment and its `config_schema.json` description name the default fields
