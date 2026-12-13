@@ -252,7 +252,15 @@ func C(name ...string) *gorm.DB { return reg.Get(name...).db }
 //
 // GORM requires the ctx to be passed this way (unlike go-redis, whose every method takes one),
 // which is why this method exists.
+//
+// Inside InTx it is the transaction: a ctx carrying an open transaction on this instance gets that
+// transaction, bound to this ctx (so a deadline set further down still applies), and any other ctx
+// gets the pool. That is what lets a DAO written as CWithCtx(ctx) take part in a transaction
+// without knowing about it. C() takes no ctx and is always the pool.
 func CWithCtx(ctx context.Context, name ...string) *gorm.DB {
+	if tx, ok := activeTx(ctx, instanceName(name)); ok {
+		return tx.WithContext(ctx)
+	}
 	return C(name...).WithContext(ctx)
 }
 

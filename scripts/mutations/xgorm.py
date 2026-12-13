@@ -272,3 +272,29 @@ mutate("tracing works with xgorm without importing xtrace separately", "xgorm/xg
 # read as 10000000.
 mutate("the slow-query log's threshold is in milliseconds", "xgorm/logger.go", "./xgorm", "TestLogger_SlowQueryLogsWarn",
        swap('"threshold_ms", ms(l.slowThreshold))', '"threshold_ms", float64(l.slowThreshold))'))
+
+section("transactions")
+# InTx and CWithCtx share one promise: a DAO written as CWithCtx(ctx) is inside the caller's
+# transaction without knowing about it. Every row below breaks one half of that.
+mutate("CWithCtx hands out the transaction in ctx", "xgorm/xgorm.go", "./xgorm", "TestInTx_|TestCWithCtx_",
+       swap('\tif tx, ok := activeTx(ctx, instanceName(name)); ok {\n', '\tif tx, ok := activeTx(ctx, instanceName(name)); ok && false {\n'))
+mutate("the transaction is bound to the ctx CWithCtx is given, not InTx's", "xgorm/xgorm.go", "./xgorm", "TestCWithCtx_InsideInTxBindsTheCallersCtx",
+       swap('\t\treturn tx.WithContext(ctx)\n', '\t\treturn tx\n'))
+mutate("a nested InTx joins the transaction in ctx", "xgorm/tx.go", "./xgorm", "TestInTx_",
+       cut('\tif _, ok := activeTx(ctx, n); ok {\n', '\t\treturn fn(ctx)\n\t}\n'))
+mutate("a finished transaction is marked so", "xgorm/tx.go", "./xgorm", "TestInTx_|TestCWithCtx_",
+       swap('\tdefer s.done.Store(true) // on every way out, a panic included\n', '\t_ = s.done.Store // never marked\n'))
+mutate("a finished transaction is not handed out again", "xgorm/tx.go", "./xgorm", "TestInTx_|TestCWithCtx_",
+       swap('\tif !ok || s.done.Load() {\n', '\tif !ok {\n'))
+mutate("the transaction is kept under its own instance's key", "xgorm/tx.go", "./xgorm", "TestInTx_InstancesHaveSeparateTransactions|TestInTx_AFailedInner",
+       swap('\t\tfnErr = fn(context.WithValue(ctx, txKey{n}, s))\n', '\t\tfnErr = fn(context.WithValue(ctx, txKey{DefaultName}, s))\n'))
+mutate("the transaction is looked up under the asked instance's key", "xgorm/tx.go", "./xgorm", "TestInTx_InstancesHaveSeparateTransactions|TestInTx_AFailedInner",
+       swap('\ts, ok := ctx.Value(txKey{name}).(*txState)\n', '\ts, ok := ctx.Value(txKey{DefaultName}).(*txState)\n'))
+mutate("the caller's ctx reaches BEGIN", "xgorm/tx.go", "./xgorm", "TestInTx_ACanceledCtxDoesNotBegin",
+       swap('\terr := C(name...).WithContext(ctx).Transaction(', '\terr := C(name...).Transaction('))
+mutate("fn's own error is returned as it is", "xgorm/tx.go", "./xgorm", "TestInTx_RollsBackAndReturnsTheFnErrorUnwrapped|TestInTx_AWrappedFnError|TestInTx_JoinedErrorPropagated",
+       cut('\tif fnErr != nil {\n', '\t\treturn fnErr\n\t}\n'))
+mutate("a failure to begin or commit is an xgorm error", "xgorm/tx.go", "./xgorm", "TestInTx_BeginFailure|TestInTx_CommitFailure|TestInTx_ACanceledCtx",
+       swap('\t\treturn xerror.Newf("xgorm", "execute", "transaction on instance %s: %w", n, err)\n', '\t\t_ = xerror.Newf\n\t\treturn err\n'))
+mutate("a failed commit is not reported as success", "xgorm/tx.go", "./xgorm", "TestInTx_CommitFailure",
+       swap('\tif err != nil {\n\t\treturn xerror.Newf("xgorm", "execute"', '\tif err != nil && false {\n\t\treturn xerror.Newf("xgorm", "execute"'))

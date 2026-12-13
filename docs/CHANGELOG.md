@@ -10,6 +10,16 @@ follow [Semantic Versioning](https://semver.org/). Every module shares one versi
 
 ## [Unreleased]
 
+### Added
+
+- **xgorm: `InTx` runs a transaction that the DAOs take part in without changing.** `xgorm.InTx(ctx, func(ctx
+  context.Context) error { ... }, name...)` commits when the callback returns `nil` and rolls back on an error or a panic.
+  Inside it, `xgorm.CWithCtx(ctx)` for the same instance is that transaction, bound to the ctx it is given, so a DAO
+  written as `CWithCtx(ctx)` is in it with no `*gorm.DB` passed around. An `InTx` whose ctx already carries a
+  transaction on the instance joins it. The callback's own error is returned as it is; a failure to begin or commit is
+  an xgorm error. Once `InTx` returns, its ctx no longer carries the transaction. `CWithCtx` is unchanged for a ctx that
+  carries none. Behavior measured on PostgreSQL and MySQL is in `xgorm/README.md` ("Transactions").
+
 ## [v1.6.1] - 2026-12-11
 
 ### Fixed
