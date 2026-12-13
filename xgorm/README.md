@@ -151,6 +151,10 @@ func (d *OrderDAO) Create(ctx context.Context, o *Order) error {
   the outer transaction rolls back when the error leaves the outer `fn`.
 - **Errors.** `fn`'s own error is returned as it is. A failure to begin or commit is an xgorm error
   (`transaction on instance <name>: ...`) that still reaches the driver's error through `errors.As`.
+- **Return a database error from `fn` rather than carrying on.** What happens to a transaction after a failed statement
+  depends on the database: PostgreSQL throws the whole transaction away, MySQL commits whatever else succeeded. To go on
+  after a statement that is allowed to fail, put it in a savepoint (next point). See
+  ["Behavior: Transactions"](#transactions-1).
 - **A savepoint** is GORM's own nested transaction: inside `InTx`, `xgorm.CWithCtx(ctx).Transaction(func(*gorm.DB) error {
   ... })` rolls back only what ran inside it, the DAO calls included. On PostgreSQL it is also the way to carry on after a
   statement that may fail, see ["Behavior: Transactions"](#transactions-1).
@@ -317,10 +321,14 @@ treats a negative lifetime as 0; and PG's `connect_timeout` and the GUCs are lik
 
 Measured against PG 16.15 and MySQL 8.0.46 (`e2e/gorm_tx_test.go`; each case also runs with `PrepareStmt: true`).
 
-- **A failed statement aborts a PostgreSQL transaction, not a MySQL one.** With the error swallowed inside `fn`, PG refuses
-  every later statement (`current transaction is aborted`, SQLSTATE 25P02) and turns the commit into a rollback, which
-  `InTx` reports as `commit unexpectedly resulted in rollback`; nothing is kept. MySQL carries on and commits what
-  succeeded. To carry on after a statement that may fail on PG, wrap it in a savepoint.
+- **A failed statement aborts a PostgreSQL transaction, not a MySQL one.** Measured with the error swallowed inside `fn`
+  and `fn` returning `nil`:
+  - PostgreSQL refused every later statement (`current transaction is aborted`, SQLSTATE 25P02) and turned the commit
+    into a rollback. `InTx` returned `commit unexpectedly resulted in rollback`, and nothing was kept.
+  - MySQL ran the later statements and committed: everything except the failed statement was kept, and `InTx` returned
+    `nil`. Nothing reports that part of the work is missing.
+
+  A savepoint around the statement that may fail undoes only that statement, on both.
 - **The ctx reaches the statements.** A 3s sleep under a 200ms deadline set inside `fn` returned after 201ms on both, and
   `InTx` after 202-203ms, returning `context.DeadlineExceeded`.
 - **On MySQL the server finishes what the client gave up on.** After that timeout the server session was still running
@@ -459,10 +467,14 @@ PgBouncer to 1.21+ and set `max_prepared_statements` to a non-zero value (the de
 
 ### `transaction on instance <name>: commit unexpectedly resulted in rollback`
 
-PostgreSQL only. A statement inside `InTx` failed and `fn` carried on and returned `nil`; after any error PG aborts the
-whole transaction, so the commit became a rollback and nothing was kept. Either return the error from `fn`, or wrap the
-statement that may fail in a savepoint (`xgorm.CWithCtx(ctx).Transaction(...)`) so that only it is undone. See
-["Behavior: Transactions"](#transactions-1).
+**Only PostgreSQL reports this.** A statement inside `InTx` failed, and `fn` carried on and returned `nil`. After any
+error PostgreSQL aborts the whole transaction, so the commit became a rollback and nothing was kept.
+
+MySQL has the same mistake but reports nothing: it does not abort the transaction, so the same `fn` commits everything
+except the failed statement and `InTx` returns `nil`.
+
+On either database, return the error from `fn`, or put the statement that is allowed to fail in a savepoint
+(`xgorm.CWithCtx(ctx).Transaction(...)`) so that only it is undone. See ["Behavior: Transactions"](#transactions-1).
 
 ### `transaction on instance <name>: context canceled` / `context deadline exceeded`
 
