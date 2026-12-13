@@ -10,6 +10,8 @@ follow [Semantic Versioning](https://semver.org/). Every module shares one versi
 
 ## [Unreleased]
 
+## [v1.7.0] - 2026-12-13
+
 ### Added
 
 - **xgorm: `InTx` runs a transaction that the DAOs take part in without changing.** `xgorm.InTx(ctx, func(ctx
