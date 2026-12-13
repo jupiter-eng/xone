@@ -194,12 +194,16 @@ func TestConsume_RetryBackoffWaitsAndStopInterruptsIt(t *testing.T) {
 			close(first)
 		}
 		return errors.New("again")
-	})
+	}, WithRetry(10))
 	start(t, m)
 	<-first
 	time.Sleep(300 * time.Millisecond)
-	if calls.Load() != 1 {
-		t.Fatalf("retried without waiting: %d calls", calls.Load())
+	// Each wait is drawn from [0, 30s] (the hour is capped at xutil's maxBackoff, then jittered), so a single
+	// retry inside the 300ms is legitimate about once in a hundred runs -- measured: 2 in 300 runs failed when
+	// this asked for exactly one call. Four calls more would need four waits adding up to under 300ms, about
+	// (0.01)^4/4! = 4e-10; with no backoff at all, every one of the 11 attempts lands at once.
+	if n := calls.Load(); n >= 5 {
+		t.Fatalf("retried without waiting: %d calls in 300ms", n)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
