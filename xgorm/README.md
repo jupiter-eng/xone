@@ -4,6 +4,7 @@ The database client: what you get is a native `*gorm.DB`, built by the framework
 
 - MySQL / PostgreSQL built in; the ClickHouse driver lives in [`xgorm/clickhouse`](clickhouse/README.md)
 - One instance or several; `xgorm.C("name")` fetches one by name
+- Transactions across DAOs with `xgorm.InTx`: a DAO written as `xgorm.CWithCtx(ctx)` takes part without changing
 - One Span per SQL statement, with attributes following OTel's database semantic conventions v1.43.0
 - Connection-pool metrics `db_pool_*`, switchable per instance
 - SQL logging is off by default; logs and Spans carry only the SQL with its placeholders, never parameter values
@@ -19,6 +20,8 @@ XGorm:
 
 ```go
 import (
+	"context"
+
 	"gorm.io/gorm"
 
 	"github.com/jupiter-eng/xone/xgorm"
@@ -28,13 +31,17 @@ import (
 var a Account
 err := xgorm.CWithCtx(ctx).First(&a, id).Error // no row found is gorm.ErrRecordNotFound
 
-// A transaction: the callback returning an error rolls back, returning nil commits
-err = xgorm.CWithCtx(ctx).Transaction(func(tx *gorm.DB) error {
-	return tx.Create(&order).Error
+// A transaction: fn returning an error rolls back, returning nil commits. The DAOs it calls write
+// through xgorm.CWithCtx(ctx) as always and are inside it, see "Transactions"
+err = xgorm.InTx(ctx, func(ctx context.Context) error {
+	if err := stockDAO.Deduct(ctx, sku, qty); err != nil {
+		return err
+	}
+	return orderDAO.Create(ctx, &order)
 })
 ```
 
-`xgorm.CWithCtx(ctx, "report")` is shorthand for `xgorm.C("report").WithContext(ctx)`.
+Outside a transaction `xgorm.CWithCtx(ctx, "report")` is shorthand for `xgorm.C("report").WithContext(ctx)`.
 
 ## Configuration
 
@@ -101,12 +108,57 @@ XGorm:
 | Function | Description |
 |---|---|
 | `C(name ...string) *gorm.DB` | Fetch an instance; without an argument, `default`. If there is none it panics, and the message says plainly whether it was called too early, never configured, or the name is misspelled |
-| `CWithCtx(ctx, name ...string) *gorm.DB` | Fetch an instance bound to a ctx, that is `C(name...).WithContext(ctx)`; GORM has no other way to pass a ctx |
+| `CWithCtx(ctx, name ...string) *gorm.DB` | Fetch an instance bound to a ctx, that is `C(name...).WithContext(ctx)`; GORM has no other way to pass a ctx. When `ctx` carries an open `InTx` transaction on that instance, it is that transaction instead |
+| `InTx(ctx, fn func(ctx context.Context) error, name ...string) error` | Run `fn` in a transaction on the instance: `nil` commits, an error or a panic rolls back. A `ctx` already in a transaction on that instance joins it. See ["Transactions"](#transactions) |
 | `Has(name ...string) bool` | Whether an instance is configured, for checking an optional dependency first |
 | `Names() []string` | Which instances are configured |
 | `New(ctx, cfg) (*gorm.DB, io.Closer, error)` | The pure constructor: touches no globals, reads no config file, usable outside the framework; the `io.Closer` closes the underlying pool |
 | `RegisterDialect(d Dialect)` | Register another driver; registering the same name twice panics. A TLS block is only accepted when the `Dialect` provides `OpenTLS` |
 | `Drivers() []Driver` | The registered driver names, in alphabetical order |
+
+## Transactions
+
+```go
+// service: one transaction around several DAOs
+func (s *OrderService) Place(ctx context.Context, o *Order) error {
+	if err := xgorm.InTx(ctx, func(ctx context.Context) error {
+		if err := s.stock.Deduct(ctx, o.SKU, o.Qty); err != nil {
+			return err // rolls back; returned to the caller as it is, errors.Is works
+		}
+		return s.orders.Create(ctx, o)
+	}); err != nil {
+		return err
+	}
+	publishOrderPlaced(ctx, o.ID) // after the commit: see "Nesting" below
+	return nil
+}
+
+// DAO: unchanged, and unaware of the transaction
+func (d *OrderDAO) Create(ctx context.Context, o *Order) error {
+	return xgorm.CWithCtx(ctx).Create(o).Error
+}
+```
+
+- **Hand the DAOs `fn`'s ctx.** That ctx is what carries the transaction; the parameter is called `ctx` so that it shadows
+  the outer one and a DAO call inside cannot pick up the ctx without the transaction by mistake. Any
+  `xgorm.CWithCtx(ctx)` for the same instance is then the transaction, bound to the ctx it was given (a deadline set further
+  down applies to the statement). `xgorm.C()` takes no ctx and is always the pool: it is the way out of a transaction, and it
+  needs a connection of its own.
+- **Nesting joins.** An `InTx` whose ctx already carries a transaction on the instance runs `fn` inside it: a service that
+  opens a transaction can call another that does too. So a joined `InTx` returning `nil` has committed nothing yet --
+  whatever must happen only after the commit (publishing a message, invalidating a cache) belongs after the **outermost**
+  `InTx`, or in an outbox table written inside the transaction. An error from a joined `InTx` rolls back nothing on its own:
+  the outer transaction rolls back when the error leaves the outer `fn`.
+- **Errors.** `fn`'s own error is returned as it is. A failure to begin or commit is an xgorm error
+  (`transaction on instance <name>: ...`) that still reaches the driver's error through `errors.As`.
+- **A savepoint** is GORM's own nested transaction: inside `InTx`, `xgorm.CWithCtx(ctx).Transaction(func(*gorm.DB) error {
+  ... })` rolls back only what ran inside it, the DAO calls included. On PostgreSQL it is also the way to carry on after a
+  statement that may fail, see ["Behavior: Transactions"](#transactions-1).
+- **One instance per transaction.** A transaction on `default` does not cover `report`; two instances never commit together.
+- **Not for concurrent use.** A transaction is one connection: do not use `fn`'s ctx from several goroutines at once. Once
+  `InTx` returns, that ctx no longer carries the transaction, and work it was handed to that runs later uses the pool.
+- **Only instances built from the configuration** take part. One made with `xgorm.New` is a plain `*gorm.DB`: use its own
+  `Transaction`.
 
 ## Notes
 
@@ -261,6 +313,31 @@ In both cases the error returned to the caller is unchanged.
 go-sql-driver v1.10.1's `FormatDSN` only writes `timeout` / `readTimeout` / `writeTimeout` when they are > 0; `database/sql`
 treats a negative lifetime as 0; and PG's `connect_timeout` and the GUCs are likewise skipped during injection.
 
+### Transactions
+
+Measured against PG 16.15 and MySQL 8.0.46 (`e2e/gorm_tx_test.go`; each case also runs with `PrepareStmt: true`).
+
+- **A failed statement aborts a PostgreSQL transaction, not a MySQL one.** With the error swallowed inside `fn`, PG refuses
+  every later statement (`current transaction is aborted`, SQLSTATE 25P02) and turns the commit into a rollback, which
+  `InTx` reports as `commit unexpectedly resulted in rollback`; nothing is kept. MySQL carries on and commits what
+  succeeded. To carry on after a statement that may fail on PG, wrap it in a savepoint.
+- **The ctx reaches the statements.** A 3s sleep under a 200ms deadline set inside `fn` returned after 201ms on both, and
+  `InTx` after 202-203ms, returning `context.DeadlineExceeded`.
+- **On MySQL the server finishes what the client gave up on.** After that timeout the server session was still running
+  `SLEEP(3)` and kept the aborted transaction's locks until it ended: a `DROP TABLE` on the same table waited 2.8s, while an
+  `INSERT` into it took 1ms. On PG no session was still running `pg_sleep` right after, and the same `DROP TABLE` took
+  2ms.
+- **A ctx canceled before the commit rolls back**, on both: `InTx` returns `transaction on instance <name>: context
+  canceled` and nothing is kept. An already canceled ctx does not begin, and `fn` does not run.
+- **A failure at the commit is reported.** A PG `DEFERRABLE INITIALLY DEFERRED` unique constraint violated inside `fn` fails
+  at the commit; `InTx` returns an xgorm error from which `errors.As` reaches `*pgconn.PgError` (23505). With
+  `Postgres.IdleInTxTimeout: 300ms` and `fn` idle for 1s, the server ends the session and `InTx` returns
+  `terminating connection due to idle-in-transaction timeout` (25P03).
+- **`MaxOpenConns: 1`**: nested `InTx`, savepoints and the DAOs inside all run on the transaction's connection and finish.
+  `xgorm.C()` inside the transaction needs a second connection and waited until its own 300ms deadline.
+- **GORM's default transaction** (`SkipDefaultTransaction: false`, the default) does not get in the way: a `Create` made
+  inside `InTx` rolled back with it.
+
 ### MySQL
 
 go-sql-driver v1.10.1, `gorm.io/driver/mysql` v1.6.0, MySQL 8.0.46.
@@ -379,6 +456,18 @@ PgBouncer to 1.21+ and set `max_prepared_statements` to a non-zero value (the de
   and pgx. Move it later, or use the key=value form `host=::1,h2 port=1,1`.
 
 ## Troubleshooting
+
+### `transaction on instance <name>: commit unexpectedly resulted in rollback`
+
+PostgreSQL only. A statement inside `InTx` failed and `fn` carried on and returned `nil`; after any error PG aborts the
+whole transaction, so the commit became a rollback and nothing was kept. Either return the error from `fn`, or wrap the
+statement that may fail in a savepoint (`xgorm.CWithCtx(ctx).Transaction(...)`) so that only it is undone. See
+["Behavior: Transactions"](#transactions-1).
+
+### `transaction on instance <name>: context canceled` / `context deadline exceeded`
+
+The ctx passed to `InTx` ended before the commit -- in a web request, usually the client going away or the request's
+deadline -- and the transaction was rolled back. Nothing was kept.
 
 ### `unknown Driver="clickhouse", registered: [mysql postgres]`
 
