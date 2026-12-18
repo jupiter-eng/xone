@@ -68,7 +68,7 @@ mutate("Validate checks the proxy ranges", "xgin/config.go", "./xgin", "TestVali
 # Gin does not reject a path without a leading slash, it rewrites it quietly: empty mounts the
 # metrics on the root path /.
 mutate("a metrics path without a leading slash fails startup", "xgin/config.go", "./xgin", "TestValidate|TestLoadConfig",
-       swap('if c.Metric && !strings.HasPrefix(c.MetricPath, "/") {', 'if false && !strings.HasPrefix(c.MetricPath, "/") {'))
+       swap('if c.servesMetrics() && !strings.HasPrefix(c.MetricPath, "/") {', 'if false && !strings.HasPrefix(c.MetricPath, "/") {'))
 # The XGin block of the config file is claimed and validated by the StageServer hook (Unmarshal
 # calls Validate). Dropping that error makes a misconfigured value wait until the server starts, by
 # which time every other component is already connected.
@@ -127,7 +127,18 @@ mutate("the tracing switch reads the config", "xgin/xgin.go", "./xgin", "TestTra
 mutate("no metrics middleware is mounted with metrics off", "xgin/xgin.go", "./xgin", "TestMetric_",
        swap('\t\tif c.Metric {\n\t\t\te.Use(middleware.Metric())', '\t\tif true {\n\t\t\te.Use(middleware.Metric())'))
 mutate("no endpoint is registered with metrics off", "xgin/xgin.go", "./xgin", "TestBuild_NoMetricsEndpointWhenDisabled",
-       swap('\t\tif c.Metric {\n\t\t\tif metricPathTaken(', '\t\tif true {\n\t\t\tif metricPathTaken('))
+       swap('\t\tif c.servesMetrics() {\n\t\t\tif metricPathTaken(', '\t\tif true {\n\t\t\tif metricPathTaken('))
+# MetricEndpoint off keeps the requests recorded but hands MetricPath to the application. Each place
+# that used to read Metric alone has to read both, or a public port either keeps answering /metrics
+# or drops the application's own requests on that path from the access log and the tracing.
+mutate("the endpoint follows MetricEndpoint as well as Metric", "xgin/config.go", "./xgin", "TestMetricEndpoint_",
+       swap('func (c Config) servesMetrics() bool { return c.Metric && c.MetricEndpoint }', 'func (c Config) servesMetrics() bool { return c.Metric }'))
+mutate("the metrics endpoint is served by default", "xgin/config.go", "./xgin", "TestConfig_Defaults",
+       swap('\t\tMetricEndpoint:     true,\n', ''))
+mutate("with the endpoint off MetricPath is access-logged", "xgin/xgin.go", "./xgin", "TestMetricEndpoint_OffLeavesMetricPathToTheApplication",
+       swap('\t\t\tif c.servesMetrics() {\n\t\t\t\t// The metrics endpoint is polled', '\t\t\tif c.Metric {\n\t\t\t\t// The metrics endpoint is polled'))
+mutate("with the endpoint off MetricPath is traced", "xgin/xgin.go", "./xgin", "TestMetricEndpoint_OffLeavesMetricPathToTheApplication",
+       swap('\tif !c.servesMetrics() {\n\t\treturn h\n', '\tif !c.Metric {\n\t\treturn h\n'))
 mutate("the metrics endpoint uses the configured path", "xgin/xgin.go", "./xgin", "TestBuild_MetricsPathConfigurable",
        swap('e.GET(c.MetricPath, serveMetrics)', 'e.GET("/metrics", serveMetrics)'))
 # Registered on a path the application already uses, gin panics on the duplicate -- out of the
@@ -324,8 +335,17 @@ mutate("the access log records an unmatched route as unmatched", "xgin/middlewar
        swap('Route:    routeOf(c),', 'Route:    c.FullPath(),'))
 mutate("the metrics record an unmatched route as unmatched", "xgin/middleware/metric.go", "./xgin", "TestMetric_UnmatchedRouteUsesFixedValue",
        swap('route, method, code := routeOf(c),', 'route, method, code := c.Request.URL.Path,'))
-mutate("the span records an unmatched route as unmatched", "xgin/middleware/trace.go", "./xgin", "TestTrace_UnmatchedRouteUsesFixedValue",
+mutate("the span records an unmatched route as unmatched", "xgin/middleware/trace.go", "./xgin", "TestTrace_UnmatchedRouteUsesFixedValue|TestTrace_SpanStartsUnderTheFixedValue",
        swap('\t\troute := routeOf(c)\n', '\t\troute := c.Request.URL.Path\n'))
+# A route recorded with SetRoute is what a gateway routing inside NoRoute has instead of gin's match;
+# ignored, every request it serves is recorded as unmatched in all three places.
+mutate("a route recorded with SetRoute wins over gin's match", "xgin/middleware/middleware.go", "./xgin", "TestSetRoute_",
+       cut('\tif v, ok := c.Get(routeKey{}); ok {', '\t\t\treturn route\n\t\t}\n\t}\n'))
+# The span is opened before the handler runs, so the recorded route is only known when it ends.
+mutate("the span is renamed to the route recorded during the request", "xgin/middleware/trace.go", "./xgin", "TestSetRoute_",
+       swap('if final := routeOf(c); final != route {', 'if final := routeOf(c); false && final != route {'))
+mutate("the span's http.route follows the recorded route", "xgin/middleware/trace.go", "./xgin", "TestSetRoute_RequestThroughNoRouteRecordedUnderTheDeclaredRoute",
+       swap('\t\t\t\tspan.SetAttributes(attribute.String("http.route", final))\n', ''))
 
 section("masking error text")
 mutate("the access log errors field is masked (xgin)", "internal/web/accesslog.go", "./xgin", "TestLog_ErrorTextIsRedacted",

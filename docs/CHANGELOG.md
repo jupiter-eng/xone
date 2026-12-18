@@ -10,6 +10,22 @@ follow [Semantic Versioning](https://semver.org/). Every module shares one versi
 
 ## [Unreleased]
 
+### Added
+
+- **xgin: `middleware.SetRoute` records the route of a request gin does not route itself.** A gateway
+  matching requests against a table of its own inside `NoRoute` used to have every one of them
+  recorded as `unmatched`. `middleware.SetRoute(c, "/orders/{id}")` makes the access log's `route`,
+  the `route` label of `http_requests_total` / `http_request_duration_seconds`, and the span's name and
+  `http.route` use that template. Pass the template, never the raw path. `c.FullPath()` is unchanged,
+  and a request that does not call it is recorded as before. The span is opened before the handler
+  runs and is renamed when it ends.
+- **xgin: `MetricEndpoint: false` keeps the metrics recorded without serving `MetricPath`.** For a port
+  facing the outside, with the metrics exported from an internal port registering
+  `gin.WrapH(xmetric.Handler())`. `MetricPath` is then an ordinary path of the application -- logged,
+  traced and free for a catch-all route such as `/*path` -- and is not validated. It defaults to
+  `true`, which is the behavior so far; with `Metric: false` it has no effect. Like `Metric`, it is
+  `true` only through `DefaultConfig()`, so a `Config` written as a literal has to start from there.
+
 ## [v1.8.0] - 2026-12-18
 
 ### Added

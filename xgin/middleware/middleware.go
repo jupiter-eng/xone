@@ -38,12 +38,39 @@ func LogScope() gin.HandlerFunc {
 	}
 }
 
+// routeKey is where SetRoute keeps the route. An unexported type rather than a string: a key the
+// caller sets with c.Set can never be mistaken for it.
+type routeKey struct{}
+
+// SetRoute records the route template of this request, which the access log, the metrics and the
+// span then use in place of c.FullPath().
+//
+// It is for a request gin itself does not route, such as one a gateway matches against a table of
+// its own inside NoRoute, which would otherwise be recorded as unmatched. Pass the template
+// (/orders/{id}), never the raw path: the value becomes a metric label, and a path carrying ids
+// grows the series without bound. An empty route is ignored.
+//
+// It changes what is recorded and nothing else: c.FullPath() still answers gin's own match. The
+// span is opened before the handler runs, under the route known at that moment, and renamed when it
+// ends; a SpanProcessor sees the first name in OnStart and the final one in OnEnd.
+func SetRoute(c *gin.Context, route string) {
+	if route != "" {
+		c.Set(routeKey{}, route)
+	}
+}
+
 // routeOf resolves this request's route template, shared by the access log, the metrics and the
 // span.
 //
-// With no route matching (404) and with a wrong method (405), gin hands out an empty string, which
-// is recorded as web.RouteUnmatched; the reasoning is there.
+// A route recorded with SetRoute wins over gin's own match. With no route matching (404) and with a
+// wrong method (405), gin hands out an empty string, which is recorded as web.RouteUnmatched; the
+// reasoning is there.
 func routeOf(c *gin.Context) string {
+	if v, ok := c.Get(routeKey{}); ok {
+		if route, _ := v.(string); route != "" {
+			return route
+		}
+	}
 	if route := c.FullPath(); route != "" {
 		return route
 	}

@@ -174,7 +174,7 @@ type Config struct {
 	// Metric enables the metrics middleware. On by default.
 	//
 	// When on, MetricPath (/metrics by default) is registered automatically and needs no route of
-	// your own.
+	// your own, unless MetricEndpoint is off.
 	Metric bool `yaml:"Metric"`
 
 	// MetricPath is the path of the metrics endpoint. Defaults to /metrics, and must start with /
@@ -192,6 +192,18 @@ type Config struct {
 	// To keep a route of your own there, move the endpoint with this field or turn it off with
 	// Metric: false.
 	MetricPath string `yaml:"MetricPath"`
+
+	// MetricEndpoint registers MetricPath on this server while Metric is on. On by default.
+	//
+	// Off, the requests are still recorded but this server does not serve them: MetricPath is then
+	// an ordinary path of the application, logged and traced like any other, and is not validated.
+	// For a server whose port faces the outside, with the metrics exported from an internal port
+	// instead: a second server registering gin.WrapH(xmetric.Handler()) there exports the requests of
+	// both. With Metric off it has no effect, and there is no endpoint either way.
+	//
+	// Like Metric, it defaults to true only through DefaultConfig: a Config written as a literal
+	// starts from false, so start one from DefaultConfig or CurrentConfig.
+	MetricEndpoint bool `yaml:"MetricEndpoint"`
 
 	// ZHTranslations translates validator's errors into Chinese. Off by default.
 	ZHTranslations bool `yaml:"ZHTranslations"`
@@ -237,6 +249,7 @@ func DefaultConfig() Config {
 		Trace:              true,
 		Metric:             true,
 		MetricPath:         "/metrics",
+		MetricEndpoint:     true,
 		TLS:                TLSConfig{MinVersion: "1.2"},
 		TrustedProxies:     []string{web.TrustPrivate},
 	}
@@ -270,8 +283,8 @@ func (c Config) Validate() error {
 		return err
 	}
 	// The reason is under MetricPath: gin does not reject it, it quietly rewrites it into a
-	// different path. With metrics off the field is unused and may say anything.
-	if c.Metric && !strings.HasPrefix(c.MetricPath, "/") {
+	// different path. With the endpoint not served the field is unused and may say anything.
+	if c.servesMetrics() && !strings.HasPrefix(c.MetricPath, "/") {
 		return fmt.Errorf("MetricPath must start with /, got=%q", c.MetricPath)
 	}
 	return nil
@@ -293,3 +306,6 @@ func (c Config) server() web.ServerConfig {
 		IdleTimeout:       c.IdleTimeout,
 	}
 }
+
+// servesMetrics reports whether this server registers MetricPath itself.
+func (c Config) servesMetrics() bool { return c.Metric && c.MetricEndpoint }

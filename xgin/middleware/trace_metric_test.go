@@ -123,6 +123,19 @@ func TestTrace_UnmatchedRouteUsesFixedValue(t *testing.T) {
 	}
 }
 
+func TestTrace_SpanStartsUnderTheFixedValue(t *testing.T) {
+	// The name a span ends with can be corrected afterwards (SetRoute), the one it starts with
+	// cannot: a SpanProcessor reads it in OnStart, so the real path must not be there either.
+	started := startNames(t)
+	e := gin.New()
+	e.Use(Trace())
+	e.ServeHTTP(httptest.NewRecorder(), get("/nope/whatever/123"))
+
+	if got := started(); len(got) != 1 || got[0] != "GET unmatched" {
+		t.Errorf("an unmatched request should start its span as GET unmatched, got=%q", got)
+	}
+}
+
 func TestTrace_CustomMethodNormalizedToOTHER(t *testing.T) {
 	// Same reasoning as the metrics: the span name is the dimension the tracing backend indexes,
 	// and the method is a free-form token anyone can set to CUSTOM1 or CUSTOM2. Copied verbatim,

@@ -57,6 +57,12 @@ func Trace() gin.HandlerFunc {
 		// The status code is recorded in a defer: a request aborted with http.ErrAbortHandler passes
 		// through this layer carrying a panic, and code written after c.Next() would never be reached.
 		defer func() {
+			// A route recorded with SetRoute during the request is only known now: the span was
+			// opened under the one known before the handler ran.
+			if final := routeOf(c); final != route {
+				span.SetName(method + " " + final)
+				span.SetAttributes(attribute.String("http.route", final))
+			}
 			st := status(c, ctx)
 			span.SetAttributes(attribute.Int("http.response.status_code", st))
 			// Only 5xx and aborts count as server errors. A 4xx means the client sent something wrong,
