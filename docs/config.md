@@ -14,6 +14,7 @@ The things most often needed:
 | One file per environment | Put the differences in `application-prod.yml` and select it with `--profile=prod` or `XONE_PROFILE=prod` | [Profiles](#profiles--one-file-per-environment), [a complete example](#multi-environment-configuration-a-complete-example) |
 | Keep credentials out of version control | `Password: "${DB_PASSWORD}"`, which fails startup when unset; optional ones are `${VAR:default}` | [Placeholders](#placeholders) |
 | Split into several files | `XApp: {Import: [shared.yml, optional:local.yml]}` | [Import](#import--pulling-in-other-config-files) |
+| Read a file in another format whole | `XApp: {Include: {Legacy: optional:/app/config/app.yaml}}`, then `xconfig.Unmarshal("Legacy", &c)` | [Include](#include--a-whole-file-under-one-key) |
 | See the effective configuration | `XONE_DEBUG=1 ./app` | [XONE_DEBUG](#seeing-the-effective-configuration-xone_debug) |
 | Read your own block | `xconfig.Unmarshal("MyApp", &c)` | [xconfig](../xconfig/README.md) |
 
@@ -25,6 +26,7 @@ without their block no instance is built at all and `C()` panics saying it is un
 - [File locations and priority](#file-locations-and-priority)
 - [Profiles — one file per environment](#profiles--one-file-per-environment)
 - [Import — pulling in other config files](#import--pulling-in-other-config-files)
+- [Include — a whole file under one key](#include--a-whole-file-under-one-key)
 - [Merge rules](#merge-rules)
 - [Multi-environment configuration: a complete example](#multi-environment-configuration-a-complete-example)
 - [Seeing the effective configuration: XONE_DEBUG](#seeing-the-effective-configuration-xone_debug)
@@ -113,12 +115,76 @@ XApp:
 - An imported file may write `XApp.Import` of its own.
 - An `Import` path may contain `${VAR}`, which expands before the file is read.
 
+## Include — a whole file under one key
+
+`Import` merges a file into the top level, where every key is a block of its own. `Include` puts a
+whole file **under one top-level key** instead: the file's own top level becomes that key's block,
+so one `xconfig.Unmarshal` decodes all of it. It is meant for files in a format that is not xone's,
+written for another reader too — say a ConfigMap mounted as a directory, one file per key, that an
+older service still reads:
+
+```yaml
+# conf/application.yml
+XApp:
+  Include:                                     # a mapping: top-level key -> path
+    Legacy: optional:../config/app.yaml        # the whole file becomes the Legacy block
+    LegacyAuth: optional:../config/auth.yaml
+```
+
+```yaml
+# config/app.yaml, as the other service writes it
+server:
+  port: 8080
+sync:
+  interval: 60s
+```
+
+```go
+type LegacyApp struct {
+	Server struct {
+		Port int `yaml:"port"`
+	} `yaml:"server"`
+	Sync struct {
+		Interval time.Duration `yaml:"interval"`
+	} `yaml:"sync"`
+}
+
+c := LegacyApp{}                                  // defaults pre-filled, as for any block
+err := xconfig.Unmarshal("Legacy", &c)            // every block of app.yaml, in one call
+```
+
+The file is read like any other: `${VAR}` inside it expands, a misspelled field fails with that
+file's own name and line, `XONE_DEBUG` lists it as `config/app.yaml (under Legacy)` and masks its
+credentials, and its key is a block that has to be read like any other. It ranks, resolves and
+merges as an import does:
+
+- An included file wins over the file that includes it, after that file's imports. A profile file
+  still wins over the base file's includes, so `application-prod.yml` can override a single value of
+  an included file by writing it under the key.
+- A relative path resolves against the directory of the file that wrote the `Include`; the
+  `optional:` prefix skips a file that does not exist; a path may contain `${VAR}`, which expands
+  before the file is read.
+- `Include` may be written in the base file, a profile file or an imported file. Several entries
+  are read in the order written.
+
+What sets it apart:
+
+- **The file is data and nothing else.** An `XApp` inside it is that key's data like any other
+  field: it imports nothing, activates no profile and has no `-prod` variant.
+- **One file, one key.** The same file included under two keys, or both imported and included,
+  fails startup (`config … is included under both Legacy and Other`, `config … is both read as
+  configuration and included under Legacy`). Included again under the same key, it counts once, as an
+  imported file does.
+- **An empty file, or one that is not there** with `optional:`, leaves the key unconfigured:
+  `Unmarshal` keeps the defaults and `Has` is false.
+- Nothing can be included under `XApp`.
+
 ## Merge rules
 
 The priority of several files, lowest first:
 
 ```
-application.yml  <  what it imports (including a fragment's own -prod variant)  <  application-prod.yml  <  what prod imports
+application.yml  <  what it imports (including a fragment's own -prod variant)  <  what it includes  <  application-prod.yml  <  what prod imports  <  what prod includes
 ```
 
 | Type | Rule |
@@ -359,8 +425,8 @@ setting it inside a container still prints nothing.
 | `${PORT:}` or a variable set to an empty string | Counts as **this field was not written**, and the field keeps the struct's default (not the value from a lower-priority file). For a genuine empty string, quote it: `"${PW:}"` |
 | A variable whose value happens to be `null` / `~` | Not treated as absent but as a string: a string field receives that literal, and any other type reports a type error |
 
-- Placeholders expand **after every file has been merged** (`XApp.Import` and `XApp.Profiles`
-  excepted): a required `${SECRET}` in the base file that a profile file replaced wholesale is no
+- Placeholders expand **after every file has been merged** (`XApp.Import`, `XApp.Include` and
+  `XApp.Profiles` excepted): a required `${SECRET}` in the base file that a profile file replaced wholesale is no
   longer required to be set.
 - Expansion happens on the parsed nodes rather than as text substitution: a colon or a newline
   inside a value cannot change the YAML structure.
@@ -411,7 +477,7 @@ and its troubleshooting.
 
 | Block | What it is | Module documentation |
 |---|---|---|
-| `XApp` | Application identity, profiles, Import | [xapp/README.md](../xapp/README.md#configuration) |
+| `XApp` | Application identity, profiles, Import, Include | [xapp/README.md](../xapp/README.md#configuration) |
 | `XLog` | Logging | [xlog/README.md](../xlog/README.md#configuration) |
 | `XTrace` | Tracing | [xtrace/README.md](../xtrace/README.md#configuration) |
 | `XMetric` | Metrics | [xmetric/README.md](../xmetric/README.md#configuration) |

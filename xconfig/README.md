@@ -95,6 +95,7 @@ One line each; the details are all in [`docs/config.md`](../docs/config.md):
 | Take a value from the environment | `${VAR}` is required and fails startup when unset; `${VAR:default}` is optional | [Placeholders](../docs/config.md#placeholders) |
 | One file per environment | `application-prod.yml` holds the differences, selected with `--profile=prod` or `XONE_PROFILE=prod` | [Profiles](../docs/config.md#profiles--one-file-per-environment), [a complete example](../docs/config.md#multi-environment-configuration-a-complete-example) |
 | Split the configuration across files | `Import: [shared.yml, optional:local.yml]` | [Import](../docs/config.md#import--pulling-in-other-config-files) |
+| Read a file in another format in one call | `Include: {Legacy: optional:../config/app.yaml}`, then `Unmarshal("Legacy", &c)` | [Include](../docs/config.md#include--a-whole-file-under-one-key) |
 | Name the config file | `--config=<path>` or `XONE_CONFIG`; without one, the conventional paths such as `conf/application.yml` are searched | [File locations](../docs/config.md#file-locations-and-priority) |
 | Know how several files layer | Maps merge recursively, lists are replaced whole, scalars override | [Merge rules](../docs/config.md#merge-rules) |
 

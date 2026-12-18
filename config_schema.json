@@ -21,6 +21,13 @@
             "type": "string"
           }
         },
+        "Include": {
+          "type": "object",
+          "description": "Places whole files under top-level keys, one file to a key: the file's own top level becomes that key's block, read in one go. It overrides the file including it, as an import does; a relative path resolves against the directory of the file including it; an optional: prefix skips a file that does not exist",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
         "Name": {
           "type": "string",
           "description": "is the application name, preferably globally unique, such as team.system.app."
