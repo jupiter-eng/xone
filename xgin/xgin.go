@@ -208,7 +208,7 @@ func (g *XGin) build() {
 		}
 		if c.Log {
 			skip := slices.Clone(c.LogSkipPaths)
-			if c.Metric {
+			if c.servesMetrics() {
 				// The metrics endpoint is polled every few seconds by the scraper; logging it is pure noise.
 				skip = append(skip, c.MetricPath)
 			}
@@ -251,7 +251,7 @@ func (g *XGin) build() {
 		// registered before g.extra, where the shared auth a caller mounted with WithMiddleware
 		// applied to business routes and not to /metrics — an endpoint believed to be protected
 		// was in fact open.
-		if c.Metric {
+		if c.servesMetrics() {
 			if metricPathTaken(e, c.MetricPath) {
 				g.confErr = errors.Join(g.confErr, web.MetricPathTaken(ConfigKey, c.MetricPath))
 				slog.Warn("xgin the application already has a route on MetricPath, the metrics endpoint was not registered; Start will return the error",
@@ -292,7 +292,7 @@ func serveMetrics(c *gin.Context) { xmetric.Handler().ServeHTTP(c.Writer, c.Requ
 // route, so the decision is made inside the middleware on the path, comparing URL.Path only, as
 // the access log's SkipPaths does.
 func skipMetrics(c Config, h gin.HandlerFunc) gin.HandlerFunc {
-	if !c.Metric {
+	if !c.servesMetrics() {
 		return h
 	}
 	return func(ctx *gin.Context) {

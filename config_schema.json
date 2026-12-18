@@ -586,7 +586,15 @@
             "boolean",
             "string"
           ],
-          "description": "enables the metrics middleware. On by default. When on, MetricPath (/metrics by default) is registered automatically and needs no route of your own.",
+          "description": "enables the metrics middleware. On by default. When on, MetricPath (/metrics by default) is registered automatically and needs no route of your own, unless MetricEndpoint is off.",
+          "pattern": "\\$\\{"
+        },
+        "MetricEndpoint": {
+          "type": [
+            "boolean",
+            "string"
+          ],
+          "description": "registers MetricPath on this server while Metric is on. On by default. Off, the requests are still recorded but this server does not serve them: MetricPath is then an ordinary path of the application, logged and traced like any other, and is not validated. For a server whose port faces the outside, with the metrics exported from an internal port instead: a second server registering gin.WrapH(xmetric.Handler()) there exports the requests of both. With Metric off it has no effect, and there is no endpoint either way. Like Metric, it defaults to true only through DefaultConfig: a Config written as a literal starts from false, so start one from DefaultConfig or CurrentConfig.",
           "pattern": "\\$\\{"
         },
         "MetricPath": {

@@ -83,7 +83,8 @@ XGin:
   LogResponseBody: false   # the response body in the access log, off by default
   Trace: true              # a server span per request, with X-Trace-Id echoed back
   Metric: true             # request metrics, with MetricPath mounted automatically
-  MetricPath: /metrics     # must start with /; with Metric on it is added to LogSkipPaths automatically
+  MetricPath: /metrics     # must start with /; while the endpoint is served it is added to LogSkipPaths automatically
+  MetricEndpoint: true     # serve MetricPath on this server while Metric is on; off, MetricPath is an ordinary path of the application
   ZHTranslations: false    # translate validator's errors into Chinese, see xgin/trans for how to use it
 ```
 
@@ -103,6 +104,14 @@ admin := xgin.New().WithConfig(c).WithRoutes(adminRoutes)
   can reach the service directly), do not use `private`: list the exact ranges, or write `[]`.
 - `TLS.ClientCAFile` governs the whole port: `/metrics` requires a client certificate too. Inside a
   handler, `c.Request.TLS.PeerCertificates` says who it is.
+- `MetricEndpoint: false` is for a port facing the outside: its requests are still recorded, and
+  the metrics are exported from an internal port instead. The second server registers the endpoint
+  itself, `e.GET("/metrics", gin.WrapH(xmetric.Handler()))`, with `Metric: false` so that it does
+  not mount one of its own; it exports the requests of both. On the public port `MetricPath` is then
+  logged and traced like any other path, and a catch-all route such as `/*path` no longer collides
+  with it. With `Metric: false` the field has no effect. Like `Metric`, `Trace` and `Log`, it is
+  `true` only through `DefaultConfig()`: a `Config` written as a literal starts from `false`, so
+  start one from `DefaultConfig()` or `CurrentConfig()`.
 
 ## API
 
@@ -120,6 +129,7 @@ admin := xgin.New().WithConfig(c).WithRoutes(adminRoutes)
 | `middleware.AddSensitiveFields(...string)` | Appends sensitive words for the access log (applying to bodies and request headers alike) |
 | `middleware.AddSensitiveNames(...string)` | Appends sensitive field names matched exactly, for a short, common word such as `code` |
 | `middleware.AddSensitiveHeaders(...string)` | Appends sensitive request header names matched exactly |
+| `middleware.SetRoute(c *gin.Context, route string)` | Records this request's route template for the access log, the metrics and the span, for a request gin does not route itself (a gateway matching in `NoRoute`, say); see [Observability](#observability) |
 | `trans.ToZH(err) error` / `trans.Msg(err) string` | Translates validator's errors into Chinese while `ZHTranslations` is on |
 
 ## Notes
@@ -190,7 +200,7 @@ paths in `LogSkipPaths` and the metrics endpoint are not recorded):
 | Field | Content |
 |---|---|
 | `method` | The request method, as is |
-| `route` | The route template, `/users/:id` for instance; `unmatched` when no route matched (consistent with the metrics and the span), with the real path in `path` |
+| `route` | The route template, `/users/:id` for instance; the one recorded with `middleware.SetRoute` when there is one; `unmatched` when no route matched and none was recorded (consistent with the metrics and the span), with the real path in `path` |
 | `path` | The request path, **without the query string** |
 | `status` | The status code; an aborted request, or one whose client left before a single byte was sent, is recorded as `499`, see [below](#499-aborted-requests) |
 | `elapsed_ms` | The duration in milliseconds, down to the microsecond (`0.051`, for instance) |
@@ -290,6 +300,11 @@ lines) are in [`docs/observability.md`](../docs/observability.md#logs).
 
 - **`route`** is the route template; when no route matched it is `unmatched` rather than the real
   path.
+- **A route gin does not match**: a request served from `NoRoute` (a gateway matching against a
+  table of its own, say) is `unmatched` unless the handler records its template with
+  `middleware.SetRoute(c, "/orders/{id}")`, which the access log, the metrics and the span then all
+  use. Pass the template, never the raw path: the value is a label, and a path carrying ids grows the
+  series without bound. `c.FullPath()` is unaffected.
 
 The metric name prefix, the constant labels and a few general rules are in
 [`docs/observability.md` "Metrics"](../docs/observability.md#metrics).
@@ -300,9 +315,15 @@ The metric name prefix, the constant labels and a few general rules are in
 |---|---|---|
 | xgin (inbound) | `GET /users/:id`: the method plus the route template; unmatched is `GET unmatched` | `http.request.method` (folded), `http.request.method_original` (when the original differs from the folded one), `http.route`, `url.path`, `http.response.status_code`, `gin.errors` |
 
-A 5xx and an abort are marked as errors; a 4xx is not. While `Metric` is on, a scrape of
-`MetricPath` opens no span and echoes no `X-Trace-Id`: the scraper polls it every few seconds, the
-same reason the access log skips it.
+A 5xx and an abort are marked as errors; a 4xx is not. While the metrics endpoint is served
+(`Metric` and `MetricEndpoint` on), a scrape of `MetricPath` opens no span and echoes no
+`X-Trace-Id`: the scraper polls it every few seconds, the same reason the access log skips it.
+
+A route recorded with `middleware.SetRoute` is known only once the handler has run, while the span
+is opened before it: the span starts as `GET unmatched` and is renamed, with `http.route`, when it
+ends. Sampling is unaffected, since xtrace samples by the upstream decision and the trace id rather
+than by name; a `SpanProcessor` of your own sees the first name in `OnStart` and the final one in
+`OnEnd`.
 
 The whole picture of tracing, propagation and the trust boundary is in
 [`docs/observability.md` "Tracing"](../docs/observability.md#tracing).
@@ -444,7 +465,7 @@ written explicitly: defaults change with Go versions.
 | `read TLS.ClientCAFile: ...` / `TLS.ClientCAFile ... contains no PEM certificate` (XGin) | The CA file cannot be read, or holds no PEM certificate | Check the path and the contents; the server does not listen |
 | `field CertFile not found in type xgin.Config (did you mean TLS.CertFile? move it under TLS:)` (same for `KeyFile`, `ClientCAFile`, `MinVersion`) | Written at the top level of `XGin`, while these belong to the `TLS:` block | Indent those lines into the `TLS:` block, see [Configuration](#configuration) |
 | `TrustedProxies entry "::ffff:10.0.0.1" is an IPv4-mapped IPv6 address; write it as 10.0.0.1` (XGin) | An IPv4-mapped IPv6 address or range in `TrustedProxies` | Write it as the message says: `::ffff:10.0.0.1` → `10.0.0.1`, `::ffff:10.0.0.0/104` → `10.0.0.0/8` |
-| `XGin.MetricPath="/metrics" is already registered as a route by the application` | The application registers a route on the path the framework serves the metrics endpoint on | Move one of the two (`MetricPath`, or your own route), or turn the endpoint off with `Metric: false` |
+| `XGin.MetricPath="/metrics" is already registered as a route by the application` | The application registers a route on the path the framework serves the metrics endpoint on | Move one of the two (`MetricPath`, or your own route), or turn the endpoint off with `MetricEndpoint: false` (the requests are still recorded) or `Metric: false` |
 | `gin validator is disabled (gin.DisableBindValidation), there is nothing to translate` (xgin) | `ZHTranslations: true` while the application has turned gin's own validator off with `gin.DisableBindValidation()` | Drop that call, or turn `ZHTranslations` off. It is a WARN during assembly rather than a startup failure: the server runs and validation errors stay untranslated |
 
 The `N handler(s) still running when the shutdown deadline passed` on shutdown is covered in

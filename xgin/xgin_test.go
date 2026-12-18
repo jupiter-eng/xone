@@ -164,6 +164,9 @@ func TestConfig_Defaults(t *testing.T) {
 	if c.MetricPath != "/metrics" {
 		t.Errorf("the metrics path should default to /metrics, got=%q", c.MetricPath)
 	}
+	if !c.MetricEndpoint {
+		t.Error("the metrics endpoint should be served by default, or a service upgrading loses /metrics")
+	}
 	if len(c.LogSkipPaths) != 0 {
 		t.Errorf("no path is skipped by default, got=%v", c.LogSkipPaths)
 	}
