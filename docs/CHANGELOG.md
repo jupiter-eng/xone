@@ -10,6 +10,8 @@ follow [Semantic Versioning](https://semver.org/). Every module shares one versi
 
 ## [Unreleased]
 
+## [v1.8.0] - 2026-12-18
+
 ### Added
 
 - **xconfig: `XApp.Include` reads a whole file under one top-level key.** `Include: {Legacy: optional:../config/app.yaml}`
