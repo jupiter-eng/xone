@@ -27,6 +27,10 @@ const (
 	ProfilesKey = "Profiles"
 	// ImportKey imports other configuration files, as Spring's spring.config.import does
 	ImportKey = "Import"
+	// IncludeKey places a whole file under one top-level key: {Key: path}. The file's own top level
+	// becomes that key's block, so one Unmarshal(Key, ...) decodes all of it -- for files whose format
+	// is not xone's, such as the files of a ConfigMap another service reads too
+	IncludeKey = "Include"
 )
 
 // optionalPrefix: an imported file carrying this prefix is skipped rather than reported when it
@@ -48,7 +52,20 @@ const maxResolvedNodes = 100_000
 type loaded struct {
 	path string
 	node *yaml.Node // the document node
+	as   string     // the key an included file went under; empty for every other file
 }
+
+// label is how XONE_DEBUG lists the file
+func (l loaded) label() string {
+	if l.as == "" {
+		return l.path
+	}
+	return l.path + " (under " + l.as + ")"
+}
+
+// readSet holds every file read so far, by absolute path, with the key an included file went under
+// ("" for a file read as configuration: the base file, a profile variant, an import)
+type readSet map[string]string
 
 // loadAll lists every file to be merged, in priority order from lowest to highest.
 //
@@ -58,12 +75,13 @@ type loaded struct {
 //
 // That is, an imported file overrides the one importing it (Spring puts it as "an import behaves as
 // though inserted directly below the document declaring it", where what is below overrides what is
-// above), and a profile file overrides the one without a profile.
+// above), and a profile file overrides the one without a profile. An included file goes in right after
+// the imports of the file including it, see withImports.
 //
 // It also returns the active profiles and where they came from, which XONE_DEBUG prints.
 func loadAll(base string) ([]loaded, []string, string, error) {
-	seen := map[string]bool{} // one file is imported once, as in Spring
-	doc, err := read(base, true, seen)
+	seen := readSet{} // one file is imported once, as in Spring
+	doc, err := read(base, true, "", seen)
 	if err != nil {
 		return nil, nil, "", err
 	}
@@ -99,14 +117,14 @@ func loadAll(base string) ([]loaded, []string, string, error) {
 // and does not for an imported one: split into ten fragments, requiring every fragment to carry a
 // variant for every environment is unusable, and a misspelled profile name is caught by the main
 // file's variant already.
-func fileSet(path string, doc *yaml.Node, variantRequired bool, profiles []string, seen map[string]bool, depth int) ([]loaded, error) {
+func fileSet(path string, doc *yaml.Node, variantRequired bool, profiles []string, seen readSet, depth int) ([]loaded, error) {
 	out, err := withImports(path, doc, profiles, seen, depth)
 	if err != nil {
 		return nil, err
 	}
 	for _, p := range profiles {
 		vp := profilePath(path, p)
-		v, err := read(vp, variantRequired, seen)
+		v, err := read(vp, variantRequired, "", seen)
 		if err != nil {
 			return nil, err
 		}
@@ -123,28 +141,26 @@ func fileSet(path string, doc *yaml.Node, variantRequired bool, profiles []strin
 	return out, nil
 }
 
-// withImports is one file already read, followed by the files it imports (which therefore override
-// it)
-func withImports(path string, doc *yaml.Node, profiles []string, seen map[string]bool, depth int) ([]loaded, error) {
+// withImports is one file already read, followed by the files it imports and then the files it
+// includes, all of which therefore override it
+func withImports(path string, doc *yaml.Node, profiles []string, seen readSet, depth int) ([]loaded, error) {
 	imports, err := importsOf(doc, path)
+	if err != nil {
+		return nil, err
+	}
+	includes, err := includesOf(doc, path)
 	if err != nil {
 		return nil, err
 	}
 
 	out := []loaded{{path: path, node: doc}}
 	for _, spec := range imports {
-		target, optional := strings.CutPrefix(spec, optionalPrefix)
-		// A relative path resolves against "the directory of the file importing it" rather than the
-		// process's working directory: moving the whole configuration directory elsewhere must not
-		// break the relative references inside it
-		if !filepath.IsAbs(target) {
-			target = filepath.Join(filepath.Dir(path), target)
-		}
+		target, optional := resolve(spec, path)
 		if depth+1 > maxImportDepth {
 			return nil, xerror.Newf("xconfig", "config",
 				"import nested more than %d levels deep at %s", maxImportDepth, target)
 		}
-		d, err := read(target, !optional, seen)
+		d, err := read(target, !optional, "", seen)
 		if err != nil {
 			return nil, err
 		}
@@ -158,20 +174,112 @@ func withImports(path string, doc *yaml.Node, profiles []string, seen map[string
 		}
 		out = append(out, nested...)
 	}
+	for _, inc := range includes {
+		target, optional := resolve(inc.path, path)
+		d, err := read(target, !optional, inc.key, seen)
+		if err != nil {
+			return nil, err
+		}
+		if d == nil || len(d.Content) == 0 || absent(d.Content[0]) {
+			continue // not there, or empty: it contributes nothing, as an empty imported file does
+		}
+		out = append(out, loaded{path: target, node: under(inc.key, d), as: inc.key})
+	}
 	return out, nil
 }
 
-// read reads and parses one file. It returns nil for one already read, and for one that is not
-// required and is not there
-func read(path string, required bool, seen map[string]bool) (*yaml.Node, error) {
+// resolve takes the optional: prefix off a path written in XApp.Import or XApp.Include, and resolves a
+// relative path against "the directory of the file that wrote it" rather than the process's working
+// directory: moving the whole configuration directory elsewhere must not break the relative references
+// inside it
+func resolve(spec, from string) (target string, optional bool) {
+	target, optional = strings.CutPrefix(spec, optionalPrefix)
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(filepath.Dir(from), target)
+	}
+	return target, optional
+}
+
+// under is an included file placed under its key: the document {key: the file's top level}.
+//
+// The file is data and nothing else: an XApp in it is that key's data like any other, so it imports
+// nothing and has no profile variants. Its own nodes are kept as they are, so a decoding error still
+// names its file and line.
+func under(key string, doc *yaml.Node) *yaml.Node {
+	k := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}
+	block := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{k, doc.Content[0]}}
+	return &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{block}}
+}
+
+// include is one entry of XApp.Include: the file at path goes under the top-level key
+type include struct{ key, path string }
+
+// includesOf takes XApp.Include out of the document and removes it: a mapping from a top-level key to
+// a path, kept in the order written. A ${VAR} in a path is expanded right here, as in Import.
+func includesOf(doc *yaml.Node, path string) ([]include, error) {
+	node := takeFromApp(doc, IncludeKey)
+	if node == nil || isNull(node) {
+		return nil, nil
+	}
+	if node.Kind != yaml.MappingNode {
+		return nil, xerror.Newf("xconfig", "config",
+			"%s.%s in %s must map a top-level key to a path, as in {MyBlock: my.yaml}", AppKey, IncludeKey, path)
+	}
+
+	var missing []string
+	expand(node, &missing, nil)
+	if len(missing) > 0 {
+		return nil, xerror.Newf("xconfig", "config",
+			"environment variables not set in %s.%s of %s: %s", AppKey, IncludeKey, path, missingNames(missing))
+	}
+
+	out := make([]include, 0, len(node.Content)/2)
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		k, v := node.Content[i], node.Content[i+1]
+		switch {
+		case k.Kind != yaml.ScalarNode || k.Value == "":
+			// "" is also how read tells a file read as configuration apart, see readSet
+			return nil, xerror.Newf("xconfig", "config",
+				"%s.%s in %s: every key must name a top-level block", AppKey, IncludeKey, path)
+		case k.Value == AppKey:
+			// XApp is the loader's own block: filled from a file, it would bypass the rules for
+			// Profiles and Import
+			return nil, xerror.Newf("xconfig", "config",
+				"%s.%s in %s cannot include a file under %s", AppKey, IncludeKey, path, AppKey)
+		case v.Kind != yaml.ScalarNode || isNull(v) || v.Value == "":
+			return nil, xerror.Newf("xconfig", "config",
+				"%s.%s.%s in %s must be a path", AppKey, IncludeKey, k.Value, path)
+		}
+		out = append(out, include{key: k.Value, path: v.Value})
+	}
+	return out, nil
+}
+
+// read reads and parses one file, recording it in seen under as: the key it is included under, or ""
+// for a file read as configuration. It returns nil for one already read as configuration, and for one
+// that is not required and is not there.
+//
+// An included file goes under one key only. Read again under another key, or as configuration, it would
+// be one set of values configuring two things -- most likely a copy-and-paste slip, so it is an error.
+func read(path string, required bool, as string, seen readSet) (*yaml.Node, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		abs = path
 	}
-	if seen[abs] {
-		// One file counts once, as in Spring. A diamond (two fragments both importing the same shared
-		// configuration) and a cycle both break here, so the latter is never an error
-		return nil, nil
+	if prev, ok := seen[abs]; ok {
+		switch {
+		case prev == as:
+			// One file counts once, as in Spring. A diamond (two fragments both importing the same
+			// shared configuration) and a cycle both break here, so the latter is never an error;
+			// so does a file included under the same key twice
+			return nil, nil
+		case prev != "" && as != "":
+			return nil, xerror.Newf("xconfig", "config",
+				"config %s is included under both %s and %s: include it under one key", path, prev, as)
+		default: // one of the two is "", so prev+as is the key it is included under
+			return nil, xerror.Newf("xconfig", "config",
+				"config %s is both read as configuration and included under %s: a file is one or the other", path, prev+as)
+		}
 	}
 
 	raw, err := os.ReadFile(path)
@@ -181,7 +289,7 @@ func read(path string, required bool, seen map[string]bool) (*yaml.Node, error) 
 		}
 		return nil, xerror.Newf("xconfig", "config", "read config %s: %w", path, err)
 	}
-	seen[abs] = true
+	seen[abs] = as
 	return parse(path, raw)
 }
 

@@ -7,6 +7,7 @@ The `XApp` block covers the application itself: what it is called, which version
 - The root package `xone` brings it along, so there is no need to import xapp for this block
 - `Profiles`: which environment's config files are active by default
 - `Import`: which further config files to read
+- `Include`: which files, written in another format, to read whole under a key of their own
 
 ## Quick start
 
@@ -43,6 +44,8 @@ XApp:
   Profiles: dev            # the profile active by default: one name, "prod,eu" or [prod, eu]; it can only be written in the main config file
   Import:                  # which further files to read: a string for one, a list for several; the optional: prefix allows it to be missing
     - common/log.yml
+  Include:                 # a whole file under one top-level key, read with one xconfig.Unmarshal; the optional: prefix allows it to be missing
+    Legacy: optional:../config/app.yaml
 ```
 
 - `Name` and `Version` can be overridden in an environment file, for example a different `Name` in `application-prod.yml`.
@@ -53,6 +56,9 @@ XApp:
 - `Import`: a relative path resolves against the directory of the file that writes it, and an imported file wins over the
   one importing it; an imported file may write `Import` of its own, but not `Profiles`. The rules are in
   [docs/config.md "Import"](../docs/config.md#import--pulling-in-other-config-files).
+- `Include`: a mapping from a top-level key to a path. The file's own top level becomes that key's block, and the file is
+  data only (an `XApp` in it is not followed). It ranks and resolves as an import does; one file goes under one key. The
+  rules are in [docs/config.md "Include"](../docs/config.md#include--a-whole-file-under-one-key).
 
 ## API
 
@@ -76,7 +82,7 @@ XApp:
   say ([xginswagger](../xginswagger/README.md)), and Kafka's `client.id` is sent on every request, so franz-go's own
   `kgo` goes out when nobody configured a name -- xkafka invents none either and writes one WARN at startup
   ([xkafka](../xkafka/README.md)).
-- **`Profiles` and `Import` are read by the configuration loader itself** and taken out of `XApp` once read, so what xapp sees is only `Name` and `Version`.
+- **`Profiles`, `Import` and `Include` are read by the configuration loader itself** and taken out of `XApp` once read, so what xapp sees is only `Name` and `Version`.
 - **The metrics read it too**: `Name` and `Version` become the constant labels `service_name` and `service_version`
   on every metric, and an `XMetric.ConstLabels` entry of the same name overrides them. They are not called
   `name` / `version` because both are reserved ([xmetric](../xmetric/README.md#notes)).

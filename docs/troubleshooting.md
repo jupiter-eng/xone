@@ -65,8 +65,8 @@ without one. Add the tag as the message says.
 
 The configuration holds `${DB_PASSWORD}` (required) and the process's environment does not. Set it,
 or write `${DB_PASSWORD:…}` with a default. `environment variables not set in XApp.Import of …` /
-`in XApp.Profiles of …` is the same thing in the path of an `XApp.Import` or inside
-`XApp.Profiles`.
+`in XApp.Include of …` / `in XApp.Profiles of …` is the same thing in the path of an `XApp.Import`
+or an `XApp.Include`, or inside `XApp.Profiles`.
 
 A variable set to an empty string counts as "this field was not written" and the field keeps its
 default; to get an empty string, write `"${VAR:}"`.
@@ -84,6 +84,26 @@ most likely misspelled; the framework does not skip it silently.
 An imported fragment that cannot be found produces the same error: a fragment's path is relative to
 **the directory of the file that wrote the `Import`**, not to the working directory. To allow it to
 be missing, prefix it with `optional:`.
+
+### `config conf/legacy.yaml is included under both Legacy and Other`
+
+`XApp.Include` puts one file under two keys, so one set of values would configure two things. Keep
+one entry. The same file included again under the same key (from a profile file, say) is not an
+error: it counts once, as an imported file does.
+
+### `config conf/legacy.yaml is both read as configuration and included under Legacy`
+
+The file is named in an `XApp.Import` (or is the base file, or a profile file) and in an
+`XApp.Include` too. An imported file is merged into the top level; an included one is placed whole
+under its key — a file is one or the other. Drop one of the two.
+
+### `XApp.Include in conf/application.yml must map a top-level key to a path`
+
+`Include` was written as a string or a list. It is a mapping, one key per file:
+`Include: {Legacy: optional:legacy.yaml}`. `XApp.Include.Legacy in … must be a path` means the value
+under a key is empty, null, a list or a mapping; `every key must name a top-level block` means a key
+was empty; `cannot include a file under XApp` means the key was
+`XApp`, which belongs to the loader.
 
 ### `config was already loaded by an earlier read (from conf/application.yml), so … cannot take effect`
 

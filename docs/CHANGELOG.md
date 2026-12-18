@@ -10,6 +10,16 @@ follow [Semantic Versioning](https://semver.org/). Every module shares one versi
 
 ## [Unreleased]
 
+### Added
+
+- **xconfig: `XApp.Include` reads a whole file under one top-level key.** `Include: {Legacy: optional:../config/app.yaml}`
+  makes the file's own top level the `Legacy` block, so `xconfig.Unmarshal("Legacy", &c)` decodes all of it in one call:
+  meant for files in another format, such as a ConfigMap another service reads too. The file is read like any other
+  (placeholders, strict decoding with its own file and line, `XONE_DEBUG`, the unclaimed-key check) and ranks and
+  resolves as an import does, after the imports of the file including it. Its content is data only: an `XApp` in it is
+  not followed. One file goes under one key: included under two keys, or both imported and included, fails startup.
+  See `docs/config.md` ("Include").
+
 ## [v1.7.0] - 2026-12-13
 
 ### Added

@@ -47,6 +47,7 @@ func TestSchema_AcceptsEverythingRuntimeAccepts(t *testing.T) {
 		"an empty block":                  "XRedis:\nXLog:\nXGorm: {}\n",
 		"one Import":                      "XApp:\n  Import: a.yml\n",
 		"several Imports":                 "XApp:\n  Import: [a.yml, optional:b.yml]\n",
+		"Include":                         "XApp:\n  Include: {Legacy: optional:legacy.yaml}\n",
 		"Profiles as a string":            "XApp:\n  Profiles: dev,prod\n",
 		"Profiles as a list":              "XApp:\n  Profiles: [dev]\n",
 		"a placeholder in an int field":   "XGin:\n  Port: ${PORT:8080}\n",
@@ -82,6 +83,8 @@ func TestSchema_FlagsEverythingRuntimeRejects(t *testing.T) {
 		"a string written in an int field":          "XGin:\n  Port: abc\n",
 		"a number written in a bool field":          "XGin:\n  UseH2C: 1\n",
 		"Import written as a map":                   "XApp:\n  Import: {a: b}\n",
+		"Include written as a list":                 "XApp:\n  Include: [a.yml]\n",
+		"an Include path that is not a string":      "XApp:\n  Include: {Legacy: [a.yml]}\n",
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {

@@ -151,11 +151,11 @@ func build(repo string) (*root, error) {
 		props[p.configKey] = n
 	}
 
-	// XApp.Profiles / XApp.Import are consumed by the loader itself and are not in xapp.Config, so
-	// they are added here
+	// XApp.Profiles / XApp.Import / XApp.Include are consumed by the loader itself and are not in
+	// xapp.Config, so they are added here
 	app, ok := props["XApp"]
 	if !ok {
-		return nil, fmt.Errorf("no XApp block: xapp.ConfigKey changed? Profiles and Import live under it")
+		return nil, fmt.Errorf("no XApp block: xapp.ConfigKey changed? Profiles, Import and Include live under it")
 	}
 	app.Properties["Profiles"] = &node{Type: stringOrList, Items: &node{Type: "string"},
 		Description: "Which profiles are active, as Spring's spring.profiles.active is: one name, a " +
@@ -165,6 +165,11 @@ func build(repo string) (*root, error) {
 		Description: "Imports other configuration files, as Spring's spring.config.import does. An " +
 			"imported file overrides the one importing it; a relative path resolves against the " +
 			"directory of the file importing it; an optional: prefix skips a file that does not exist"}
+	app.Properties["Include"] = &node{Type: "object", AdditionalProperties: &node{Type: "string"},
+		Description: "Places whole files under top-level keys, one file to a key: the file's own top " +
+			"level becomes that key's block, read in one go. It overrides the file including it, as " +
+			"an import does; a relative path resolves against the directory of the file including it; " +
+			"an optional: prefix skips a file that does not exist"}
 
 	// No additionalProperties: false at the top level: the business's own configuration blocks (see
 	// docs/guide.md, "Reading a configuration of your own") are written at the top level too, and

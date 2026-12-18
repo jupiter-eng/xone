@@ -286,7 +286,7 @@ mutate("a list is replaced whole rather than merged element by element", "intern
 \t}'''))
 # Moving this document behind the ones it imports turns the precedence around.
 # The comment line is carried along to anchor the one place it belongs to: fileSet holds an
-# identical `out = append(out, nested...)` + return
+# identical `out = append(out, nested...)`
 mutate("an imported file overrides the one importing it", "internal/config/source.go", ".", "TestLoad",
        swap('\tout := []loaded{{path: path, node: doc}}\n', '\tvar out []loaded\n'),
        swap('''\t\t// An imported file has profile variants too, but a missing variant is not an error
@@ -296,14 +296,14 @@ mutate("an imported file overrides the one importing it", "internal/config/sourc
 \t\t}
 \t\tout = append(out, nested...)
 \t}
-\treturn out, nil''', '''\t\tnested, err := fileSet(target, d, false, profiles, seen, depth+1)
+\tfor _, inc := range includes {''', '''\t\tnested, err := fileSet(target, d, false, profiles, seen, depth+1)
 \t\tif err != nil {
 \t\t\treturn nil, err
 \t\t}
 \t\tout = append(out, nested...)
 \t}
 \tout = append(out, loaded{path: path, node: doc})
-\treturn out, nil'''))
+\tfor _, inc := range includes {'''))
 # The third argument is variantRequired: the main file's profile variant has to exist
 mutate("a missing profile file fails outright", "internal/config/source.go", ".", "TestLoad",
        swap('files, err := fileSet(base, doc, true, active, seen, 0)', 'files, err := fileSet(base, doc, false, active, seen, 0)'))
@@ -841,6 +841,39 @@ mutate("an XApp left with Profiles / Import alone is taken away with the block",
        swap('if val != nil && len(app.Content) == 0 {', 'if false {'))
 mutate("the Import inside XApp is taken by the loader", "internal/config/source.go", ".", "TestLoad_XAppNameLeftToXapp_ProfilesAndImportTakenByLoader",
        swap('\tnode := takeFromApp(doc, ImportKey)\n', '\tnode := takeFromApp(doc.Content[0], ImportKey)\n'))
+# XApp.Include: a whole file under one top-level key, read in one Unmarshal. It ranks as an import
+# does, resolves as an import does, and a file is one key's data or configuration, never both
+mutate("an included file overrides the file including it", "internal/config/source.go", ".", "TestLoad_IncludeOverridesIncluder",
+       swap('out = append(out, loaded{path: target, node: under(inc.key, d), as: inc.key})',
+            'out = append([]loaded{{path: target, node: under(inc.key, d), as: inc.key}}, out...)'))
+mutate("an Include path resolves against the file that wrote it", "internal/config/source.go", ".", "TestLoad_IncludePlacesWholeFileUnderKey|TestLoad_IncludeInImportedFile",
+       swap('target, optional := resolve(inc.path, path)', 'target, optional := strings.CutPrefix(inc.path, optionalPrefix)'))
+mutate("an optional: included file may be missing", "internal/config/source.go", ".", "TestLoad_OptionalIncludeMayBeMissing",
+       swap('d, err := read(target, !optional, inc.key, seen)', 'd, err := read(target, !optional || true, inc.key, seen)'))
+mutate("an empty included file contributes nothing", "internal/config/source.go", ".", "TestLoad_IncludedEmptyFileLeavesKeyUnconfigured",
+       swap('if d == nil || len(d.Content) == 0 || absent(d.Content[0]) {', 'if d == nil {'))
+mutate("a placeholder in an Include path expands", "internal/config/source.go", ".", "TestLoad_IncludePathPlaceholdersAreExpanded",
+       swap('\tvar missing []string\n\texpand(node, &missing, nil)\n\tif len(missing) > 0 {\n\t\treturn nil, xerror.Newf("xconfig", "config",\n\t\t\t"environment variables not set in %s.%s of %s: %s", AppKey, IncludeKey',
+            '\tvar missing []string\n\tif len(missing) > 0 {\n\t\treturn nil, xerror.Newf("xconfig", "config",\n\t\t\t"environment variables not set in %s.%s of %s: %s", AppKey, IncludeKey'))
+mutate("an Include key must name a block", "internal/config/source.go", ".", "TestLoad_IncludeRejects",
+       swap('\t\tcase k.Kind != yaml.ScalarNode || k.Value == "":\n', '\t\tcase false:\n'))
+mutate("nothing is included under XApp", "internal/config/source.go", ".", "TestLoad_IncludeRejects",
+       swap('\t\tcase k.Value == AppKey:\n', '\t\tcase false:\n'))
+mutate("an Include path must be a path", "internal/config/source.go", ".", "TestLoad_IncludeRejects",
+       swap('case v.Kind != yaml.ScalarNode || isNull(v) || v.Value == "":', 'case v.Kind != yaml.ScalarNode:'))
+mutate("a file included again under the same key counts once", "internal/config/source.go", ".", "TestLoad_SameFileIncludedUnderSameKeyTwiceCountsOnce",
+       swap('\t\tcase prev == as:\n', '\t\tcase prev == "" && as == "":\n'))
+mutate("one file under two keys fails", "internal/config/source.go", ".", "TestLoad_IncludeRejects",
+       swap('\t\tcase prev != "" && as != "":\n', '\t\tcase false:\n'))
+mutate("a file both imported and included fails", "internal/config/source.go", ".", "TestLoad_IncludeRejects",
+       swap('\t\t\treturn nil, xerror.Newf("xconfig", "config",\n\t\t\t\t"config %s is both read',
+            '\t\t\treturn nil, nil\n\t\t\treturn nil, xerror.Newf("xconfig", "config",\n\t\t\t\t"config %s is both read'))
+mutate("an included file is remembered under its key", "internal/config/source.go", ".", "TestLoad_IncludeRejects",
+       swap('\tseen[abs] = as\n', '\tseen[abs] = ""\n'))
+mutate("XONE_DEBUG names the key a file was included under", "internal/config/source.go", ".", "TestEnsure_XONE_DEBUGListsIncludedFileUnderItsKey",
+       swap('return l.path + " (under " + l.as + ")"', 'return l.path'))
+mutate("XONE_DEBUG lists the files by their label", "internal/config/config.go", ".", "TestEnsure_XONE_DEBUGListsIncludedFileUnderItsKey",
+       swap('r.files = append(r.files, f.label())', 'r.files = append(r.files, f.path)'))
 
 section("Shared by the web integrations: redaction and reading the body ahead")
 # The promises of internal/web watched by its own tests. The promises about starting and stopping

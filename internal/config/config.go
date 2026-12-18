@@ -179,7 +179,7 @@ func load(path string) (map[string]*yaml.Node, *report, error) {
 	}
 	r := &report{profiles: active, profilesFrom: activeFrom}
 	for _, f := range files {
-		r.files = append(r.files, f.path)
+		r.files = append(r.files, f.label())
 	}
 	// After merging, the fields of one block may come from several files, and an error has to say
 	// which one
