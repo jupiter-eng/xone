@@ -838,12 +838,12 @@ func servingWithHungRequestDone(t *testing.T) (*XGin, <-chan struct{}) {
 	t.Helper()
 	port := testkit.FreePort(t)
 
-	release := make(chan struct{})
+	entered, release := make(chan struct{}), make(chan struct{})
 	t.Cleanup(func() { close(release) })
 
 	g := New().WithConfig(configWith(quiet, on(port))).WithRoutes(func(e *gin.Engine) {
 		e.GET("/ping", func(c *gin.Context) { c.Status(200) })
-		e.GET("/hang", func(c *gin.Context) { <-release; c.Status(200) })
+		e.GET("/hang", func(c *gin.Context) { close(entered); <-release; c.Status(200) })
 	})
 	go g.Start(context.Background())
 	base := fmt.Sprintf("http://127.0.0.1:%d", port)
@@ -856,8 +856,10 @@ func servingWithHungRequestDone(t *testing.T) (*XGin, <-chan struct{}) {
 			resp.Body.Close()
 		}
 	}()
-	// Wait until the request really reached the handler, or Shutdown may finish before it does.
-	time.Sleep(100 * time.Millisecond)
+	// Only a request that is in its handler keeps Stop waiting: net/http drops one it reads after
+	// Shutdown began. How long the request takes to get there depends on how busy the machine is, so
+	// wait for the handler itself and not for a fixed time.
+	<-entered
 	return g, hung
 }
 
@@ -918,9 +920,11 @@ func TestStop_WaitsForHandlersAfterForceClose(t *testing.T) {
 	// must not be consumed entirely by Shutdown either: the cleanup after the disconnect needs time.
 	port := testkit.FreePort(t)
 	var returned atomic.Bool
+	entered := make(chan struct{})
 	g := New().WithConfig(configWith(quiet, on(port))).WithRoutes(func(e *gin.Engine) {
 		e.GET("/ping", func(c *gin.Context) { c.Status(200) })
 		e.GET("/hang", func(c *gin.Context) {
+			close(entered)
 			<-c.Request.Context().Done()
 			time.Sleep(50 * time.Millisecond) // finishing up: rolling back, writing an audit entry...
 			returned.Store(true)
@@ -934,7 +938,7 @@ func TestStop_WaitsForHandlersAfterForceClose(t *testing.T) {
 			resp.Body.Close()
 		}
 	}()
-	time.Sleep(100 * time.Millisecond) // wait until the request really reached the handler
+	<-entered // not a fixed time, for the reason given in servingWithHungRequestDone
 
 	// 20% of the budget is reserved for the cleanup after the disconnect (shutdownCtx): a 2s budget
 	// leaves 400ms, eight times the 50ms of cleanup here. It used to be 500ms with only 100ms left:
