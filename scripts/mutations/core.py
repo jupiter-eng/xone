@@ -735,7 +735,27 @@ mutate("New validates the management port configuration", _MGMT, ".", "TestNew_R
 # http.Server.Shutdown takes a connection that has sent nothing for a busy one during its first 5s, and that wait
 # comes out of the stop budget every other component shares
 mutate("closing the management port waits for no connection", _MGMT, ".", "TestCloseXManagement_DoesNotWaitForASilentConnection",
-       swap('\treturn closer.Close()\n', '\treturn closer.(*http.Server).Shutdown(context.Background())\n'))
+       swap('\t\treturn s.Close()\n', '\t\treturn s.Shutdown(context.Background())\n'))
+# http.Server closes a listener it was told of, and Serve tells it: closed right after New, it leaves the port bound
+mutate("the management port is free once it is closed", _MGMT, ".", "TestNew_ClosedRightAwayLeavesThePortFree",
+       swap('\t\tdefer ln.Close()\n', ''))
+mutate("the management port is closed on shutdown", _MGMT, ".", "TestInitXManagement_OpensAgainInTheSameProcess",
+       swap('\tcloser = cl\n', '\t_ = cl\n'))
+# The port has neither TLS nor authentication: Host and Handle are all that decide who sees what on it
+mutate("the management port listens on Host alone", _MGMT, ".", "TestNew_ListensOnTheHostGivenAlone",
+       swap('net.Listen("tcp", addr)', 'net.Listen("tcp", ":"+strconv.Itoa(cfg.Port))'))
+mutate("an IPv6 management host is put in brackets", _MGMT, ".", "TestNew_ListensOnTheHostGivenAlone",
+       swap('net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port))', 'cfg.Host + ":" + strconv.Itoa(cfg.Port)'))
+mutate("http.DefaultServeMux is not on the management port", _MGMT, ".", "TestHandle_IsTheOnlyWayOntoThePort",
+       swap('var mux = http.NewServeMux()', 'var mux = http.DefaultServeMux'))
+# A close logged as a failure raises log_errors_total on every deploy; a failure not logged leaves a process that runs on
+# without the port and says so nowhere
+mutate("closing the management port is not logged as a failure", _MGMT, ".", "TestServe_LogsAListenerThatFailedAndNotAClose",
+       swap('!errors.Is(err, http.ErrServerClosed)', '!errors.Is(err, nil)'))
+mutate("a management listener that failed is logged", _MGMT, ".", "TestServe_LogsAListenerThatFailedAndNotAClose",
+       swap('\t\tslog.Error("xmanagement stopped serving", "addr", addr, "error", err)\n', ''))
+mutate("the log says where the management port is", _MGMT, ".", "TestInitXManagement_LogsWhereItListens",
+       swap('\tslog.Info("xmanagement listening", "addr", addr)\n', ''))
 mutate("half a request header cannot hold a management connection", _MGMT, ".", "TestNew_BoundsSlowClientsButNotALongResponse",
        swap('\t\tReadHeaderTimeout: 10 * time.Second,\n', ''))
 mutate("the management server's own errors reach slog", _MGMT, ".", "TestNew_ServerErrorsReachSlogUnderAFixedMessage",

@@ -412,6 +412,8 @@ mutate("MetricPath is traced once the metrics have moved", "xgin/xgin.go", "./xg
 # Where the metrics are served and whether requests are counted are two things
 mutate("requests are counted once the metrics have moved", "xgin/xgin.go", "./xgin", "TestManagementPort_LeavesMetricPathToTheApplication",
        swap('\t\tif c.Metric {\n\t\t\te.Use(middleware.Metric())', '\t\tif c.servesMetrics() {\n\t\t\te.Use(middleware.Metric())'))
+mutate("Metric: false counts nothing on the management port either", "xgin/xgin.go", "./xgin", "TestManagementPort_MetricFalseStillCountsNothing",
+       swap('\t\tif c.Metric {\n\t\t\te.Use(middleware.Metric())', '\t\tif c.Metric || c.metricsMoved {\n\t\t\te.Use(middleware.Metric())'))
 mutate("CurrentConfig carries that the metrics have moved", "xgin/xgin.go", "./xgin", "TestManagementPort_FollowsTheConfigFileAlone",
        swap('\tc.metricsMoved = xmanagement.Enabled()\n', '\t_ = xmanagement.Enabled\n'))
 # Asked during assembly instead, a server given its own Config read the file found by default, and
@@ -420,6 +422,8 @@ mutate("a server given its own Config reads no file", "xgin/xgin.go", "./xgin", 
        swap('\t\tg.conf, g.confErr = c, err\n', '\t\tc.metricsMoved = xmanagement.Enabled()\n\t\tg.conf, g.confErr = c, err\n'))
 mutate("a MetricPath with no effect is warned about", "xgin/xgin.go", "./xgin", "TestManagementPort_WarnsAboutAMetricPathWithNoEffect",
        swap('if c.Metric && c.metricsMoved && c.MetricPath != DefaultConfig().MetricPath {', 'if false {'))
+mutate("the warning names the MetricPath the management port took over", "xgin/xgin.go", "./xgin", "TestManagementPort_WarnsAboutAMetricPathWithNoEffect",
+       swap('XManagement.Port", "path", c.MetricPath)', 'XManagement.Port")'))
 mutate("the default MetricPath is not warned about", "xgin/xgin.go", "./xgin", "TestManagementPort_WarnsAboutAMetricPathWithNoEffect",
        swap('if c.Metric && c.metricsMoved && c.MetricPath != DefaultConfig().MetricPath {', 'if c.Metric && c.metricsMoved {'))
 mutate("a MetricPath is not warned about with metrics off", "xgin/xgin.go", "./xgin", "TestManagementPort_WarnsAboutAMetricPathWithNoEffect",

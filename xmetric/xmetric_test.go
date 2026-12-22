@@ -832,6 +832,9 @@ func TestManagementPort_ServesTheInstanceInEffect(t *testing.T) {
 	if resp.StatusCode != 200 || !strings.Contains(string(body), "\nmanagement_port_total 1\n") {
 		t.Errorf("got=%d\n%s", resp.StatusCode, body)
 	}
+	if !strings.Contains(string(body), "\ngo_goroutines ") {
+		t.Errorf("the runtime's own metrics belong on it as well, got=\n%s", body)
+	}
 }
 
 func TestRegisterAs_ReturnsPassedCollectorOnSuccess(t *testing.T) {

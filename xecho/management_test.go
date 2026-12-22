@@ -57,6 +57,25 @@ func TestManagementPort_LeavesMetricPathToTheApplication(t *testing.T) {
 	}
 }
 
+func TestManagementPort_MetricFalseStillCountsNothing(t *testing.T) {
+	// Where the metrics are served and whether requests are counted are two settings: moving the first must not turn
+	// the second back on.
+	m, closer, err := xmetric.New(xmetric.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closer.Close()
+	m.Install()
+	testkit.UseConfigEnv(t, "XEcho:\n  Metric: false\nXManagement:\n  Port: 9090\n")
+	x := New().WithRoutes(func(e *echo.Echo) { e.GET("/ping", func(c echo.Context) error { return c.String(200, "pong") }) })
+	if w := doRequest(t, x.Engine(), "GET", "/ping"); w.Code != 200 {
+		t.Fatalf("got=%d", w.Code)
+	}
+	if out := testkit.Scrape(m.Handler); strings.Contains(out, "http_requests_total") {
+		t.Errorf("got=\n%s", out)
+	}
+}
+
 func TestManagementPort_FollowsTheConfigFileAlone(t *testing.T) {
 	// A server configured entirely in code reads no file and keeps its endpoint, while one that
 	// starts from CurrentConfig has read it.
@@ -109,8 +128,12 @@ func TestManagementPort_WarnsAboutAMetricPathWithNoEffect(t *testing.T) {
 			testkit.UseConfigEnv(t, c.yml)
 			buf := captureLog(t)
 			New().Engine()
-			if n := strings.Count(buf.String(), "MetricPath has no effect"); n != c.want {
+			out := buf.String()
+			if n := strings.Count(out, "MetricPath has no effect"); n != c.want {
 				t.Errorf("warnings want=%d got=%d", c.want, n)
+			}
+			if c.want > 0 && !strings.Contains(out, `"level":"WARN","msg":"xecho MetricPath has no effect, the metrics are at /metrics on XManagement.Port","path":"/internal/metrics"`) {
+				t.Errorf("it must be a WARN that names the path, got=%s", out)
 			}
 		})
 	}

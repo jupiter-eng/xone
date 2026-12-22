@@ -48,9 +48,11 @@ XManagement:
 - **The port has neither TLS nor authentication**, and the middleware of the application's port does not cover it. Keep
   it inside the internal network with a firewall or a NetworkPolicy, or listen on `127.0.0.1` for a sidecar alone.
 - The path is always `/metrics`: no route of the application's shares the port, so there is nothing to move it away from.
-- This block decides where the metrics are served and nothing else about them. Their names are set in `XMetric`, and each
-  component's own `Metric` decides whether it records any: see [Observability, "Metrics"](../docs/observability.md#metrics).
-- Several instances on one machine need a port each: `Port: "${MANAGEMENT_PORT:9090}"`.
+- This block decides where the metrics are served and nothing else about them. Their prefix, constant labels and buckets
+  are set in `XMetric`, and each component's own `Metric` decides whether it records any: see
+  [Observability, "Metrics"](../docs/observability.md#metrics).
+- Several instances on one machine need a port each: `Port: ${MANAGEMENT_PORT:9090}`, without quotes, which would make it
+  a string and fail startup.
 
 ## API
 

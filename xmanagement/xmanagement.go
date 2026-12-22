@@ -26,7 +26,8 @@ var mux = http.NewServeMux()
 // XManagement.Port is not set it has no effect.
 func Handle(pattern string, h http.Handler) { mux.Handle(pattern, h) }
 
-// New binds the port and serves h on it until the io.Closer returned is closed, which drops every connection at once.
+// New binds the port and serves h on it until the io.Closer returned is closed, which drops every connection at once and
+// leaves the port free.
 //
 // The port is bound by the time New returns, so one already taken is an error here rather than a service left running
 // that nobody can scrape. Port 0 binds a free one, which Addr on the server returned names.
@@ -48,12 +49,24 @@ func New(cfg Config, h http.Handler) (*http.Server, io.Closer, error) {
 		ErrorLog:          web.ErrorLog("xmanagement"),
 	}
 	slog.Info("xmanagement listening", "addr", addr)
-	go func() {
-		if err := s.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
-			slog.Error("xmanagement stopped serving", "addr", addr, "error", err)
-		}
-	}()
-	return s, s, nil
+	go serve(s, ln, addr)
+	return s, closerFunc(func() error {
+		// The server closes the listener too, but only once Serve has told it of one: closed right after New, it would
+		// leave the port bound for a moment longer
+		defer ln.Close()
+		return s.Close()
+	}), nil
+}
+
+type closerFunc func() error
+
+func (f closerFunc) Close() error { return f() }
+
+// serve blocks until s is closed. A listener that fails before that is logged, since nothing else says the port is gone.
+func serve(s *http.Server, ln net.Listener, addr string) {
+	if err := s.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
+		slog.Error("xmanagement stopped serving", "addr", addr, "error", err)
+	}
 }
 
 // closer closes the port initXManagement opened, nil while there is none.

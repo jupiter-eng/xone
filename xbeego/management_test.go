@@ -39,6 +39,19 @@ func TestManagementPort_LeavesMetricPathToTheApplication(t *testing.T) {
 	}
 }
 
+func TestManagementPort_MetricFalseStillCountsNothing(t *testing.T) {
+	// Where the metrics are served and whether requests are counted are two settings: moving the first must not turn
+	// the second back on.
+	m := withMetrics(t)
+	testkit.UseConfigEnv(t, "XBeego:\n  Metric: false\nXManagement:\n  Port: 9090\n")
+	if w := do(t, New(), "GET", "/ping", nil); w.Code != 200 {
+		t.Fatalf("got=%d", w.Code)
+	}
+	if out := testkit.Scrape(m.Handler); strings.Contains(out, "http_requests_total") {
+		t.Errorf("got=\n%s", out)
+	}
+}
+
 func TestManagementPort_FollowsTheConfigFileAlone(t *testing.T) {
 	// A server configured entirely in code reads no file and keeps its endpoint, while one that
 	// starts from CurrentConfig has read it.
@@ -95,6 +108,9 @@ func TestManagementPort_WarnsAboutAMetricPathWithNoEffect(t *testing.T) {
 			for _, l := range lines() {
 				if strings.Contains(l["msg"].(string), "MetricPath has no effect") {
 					n++
+					if l["level"] != "WARN" || l["path"] != "/internal/metrics" {
+						t.Errorf("it must be a WARN that names the path, got=%v", l)
+					}
 				}
 			}
 			if n != c.want {

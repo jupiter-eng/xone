@@ -410,6 +410,8 @@ mutate("MetricPath is traced once the metrics have moved", "xecho/xecho.go", "./
 # Where the metrics are served and whether requests are counted are two things
 mutate("requests are counted once the metrics have moved", "xecho/xecho.go", "./xecho", "TestManagementPort_LeavesMetricPathToTheApplication",
        swap('\t\tif c.Metric {\n\t\t\te.Pre(middleware.Metric())', '\t\tif c.servesMetrics() {\n\t\t\te.Pre(middleware.Metric())'))
+mutate("Metric: false counts nothing on the management port either", "xecho/xecho.go", "./xecho", "TestManagementPort_MetricFalseStillCountsNothing",
+       swap('\t\tif c.Metric {\n\t\t\te.Pre(middleware.Metric())', '\t\tif c.Metric || c.metricsMoved {\n\t\t\te.Pre(middleware.Metric())'))
 mutate("CurrentConfig carries that the metrics have moved", "xecho/xecho.go", "./xecho", "TestManagementPort_FollowsTheConfigFileAlone",
        swap('\tc.metricsMoved = xmanagement.Enabled()\n', '\t_ = xmanagement.Enabled\n'))
 # Asked during assembly instead, a server given its own Config read the file found by default, and
@@ -418,6 +420,8 @@ mutate("a server given its own Config reads no file", "xecho/xecho.go", "./xecho
        swap('\t\tx.conf, x.confErr = c, err\n', '\t\tc.metricsMoved = xmanagement.Enabled()\n\t\tx.conf, x.confErr = c, err\n'))
 mutate("a MetricPath with no effect is warned about", "xecho/xecho.go", "./xecho", "TestManagementPort_WarnsAboutAMetricPathWithNoEffect",
        swap('if c.Metric && c.metricsMoved && c.MetricPath != DefaultConfig().MetricPath {', 'if false {'))
+mutate("the warning names the MetricPath the management port took over", "xecho/xecho.go", "./xecho", "TestManagementPort_WarnsAboutAMetricPathWithNoEffect",
+       swap('XManagement.Port", "path", c.MetricPath)', 'XManagement.Port")'))
 mutate("the default MetricPath is not warned about", "xecho/xecho.go", "./xecho", "TestManagementPort_WarnsAboutAMetricPathWithNoEffect",
        swap('if c.Metric && c.metricsMoved && c.MetricPath != DefaultConfig().MetricPath {', 'if c.Metric && c.metricsMoved {'))
 mutate("a MetricPath is not warned about with metrics off", "xecho/xecho.go", "./xecho", "TestManagementPort_WarnsAboutAMetricPathWithNoEffect",

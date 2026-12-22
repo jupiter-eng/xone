@@ -34,6 +34,7 @@ import (
 	"github.com/jupiter-eng/xone"
 	"github.com/jupiter-eng/xone/e2e/internal/spanlog"
 	"github.com/jupiter-eng/xone/xbeego"
+	"github.com/jupiter-eng/xone/xmetric"
 	"github.com/jupiter-eng/xone/xtrace"
 )
 
@@ -77,6 +78,7 @@ func main() {
 
 	// Watches the request ctx, so a graceful shutdown lets it finish and a client that left ends it
 	beeweb.Get("/slow", func(ctx *beectx.Context) {
+		defer xmetric.TrackInFlight("slow_inflight")()
 		ms, _ := strconv.Atoi(ctx.Input.Query("ms"))
 		if ms == 0 {
 			ms = 1000
