@@ -25,7 +25,7 @@ standard library's `slog` -- with no new API to learn.
 
 ## Getting started
 
-**1. Install** (the core needs Go 1.23+, the integrations Go 1.25+; all modules share one version
+**1. Install** (the core needs Go 1.24+, the integrations Go 1.25+; all modules share one version
 number, so write the same one)
 
 ```bash

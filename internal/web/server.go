@@ -1,11 +1,4 @@
-//go:build go1.24
-
 package web
-
-// The core module's floor is Go 1.23, while h2c needs http.Protocols, which exists from 1.24 (the
-// reasoning is in protocols). The web integrations' floors are all above 1.24 and they are the only
-// users of Server; building the core with 1.23 leaves this file out and the rest of this package
-// works as usual.
 
 import (
 	"context"

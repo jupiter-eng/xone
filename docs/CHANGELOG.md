@@ -10,6 +10,10 @@ follow [Semantic Versioning](https://semver.org/). Every module shares one versi
 
 ## [Unreleased]
 
+### Changed
+
+- **The core needs Go 1.24 or later**, up from 1.23. The integrations stay at 1.25.
+
 ## [v1.8.0] - 2026-12-18
 
 ### Added

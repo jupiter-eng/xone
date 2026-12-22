@@ -98,7 +98,7 @@ changing a `go.mod`.
   taking the module graph from 85 / 64 / 58 to the 89 / 68 / 60 in the table above (xgin / xgorm /
   xredis). xcache produces no spans and does not depend on it.
 - **An integration you do not use keeps its dependencies out of your module graph**, and its Go
-  version requirement with them: the core stays on Go 1.23 while the integrations need Go 1.25
+  version requirement with them: the core stays on Go 1.24 while the integrations need Go 1.25
   because their upstreams do. Each integration can also take a major upgrade on its own.
 - The dependency-free ones (`xlog`, `xflow`, `xapp`) stay in the core: splitting into modules keeps
   dependencies away from the caller, and with no dependencies to keep away there is no need for

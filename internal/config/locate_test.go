@@ -72,7 +72,7 @@ func TestLocate_SearchesConventionalPaths(t *testing.T) {
 	dir := t.TempDir()
 	os.MkdirAll(filepath.Join(dir, "conf"), 0o755)
 	os.WriteFile(filepath.Join(dir, "conf", "application.yml"), []byte("{}"), 0o600)
-	chdir(t, dir)
+	t.Chdir(dir)
 
 	if got, _ := locate(); got != "conf/application.yml" {
 		t.Errorf("a conventional path must be matched, got=%q", got)
@@ -82,30 +82,11 @@ func TestLocate_SearchesConventionalPaths(t *testing.T) {
 func TestLocate_ReturnsEmptyWhenNothingFound(t *testing.T) {
 	withArgs(t)
 	t.Setenv(EnvKey, "")
-	chdir(t, t.TempDir())
+	t.Chdir(t.TempDir())
 
 	if got, _ := locate(); got != "" {
 		t.Errorf("finding none must return an empty string and leave the caller to decide, got=%q", got)
 	}
-}
-
-// chdir switches the working directory and switches back when the test ends.
-//
-// testing.T.Chdir is not used: it needs Go 1.24, while the core module's go directive is the
-// language version floor for every caller -- raising that floor by two versions for one test helper
-// is not worth it.
-// The price is going without its check against t.Parallel, so a test using it must not run in
-// parallel.
-func chdir(t *testing.T, dir string) {
-	t.Helper()
-	old, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chdir(dir); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.Chdir(old) })
 }
 
 func TestEnsure_FlagWithoutValueIsError(t *testing.T) {

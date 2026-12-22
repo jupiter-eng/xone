@@ -124,7 +124,7 @@ func TestEnsure_UsesDefaultsWhenNoConfigFile(t *testing.T) {
 	// integration reading its configuration afterwards reported "read too early", and a service
 	// needing no configuration at all could not start
 	fresh(t)
-	chdir(t, t.TempDir()) // nothing at the conventional paths
+	t.Chdir(t.TempDir()) // nothing at the conventional paths
 
 	if err := Ensure("", quiet()); err != nil {
 		t.Fatalf("with no configuration file it must only warn, got=%v", err)
