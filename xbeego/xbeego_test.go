@@ -85,6 +85,10 @@ func (c *userController) Get() {
 // covering "the framework did not take it over" can put the real thing back.
 var beegoOwnRecover func(*beectx.Context, *beeweb.Config)
 
+// slowEntered receives a value each time /slow is entered. beego's routes belong to the process and
+// not to one test, so the handler cannot close a channel of the test that is waiting for it.
+var slowEntered = make(chan struct{}, 1)
+
 func TestMain(m *testing.M) {
 	beegoOwnRecover = beeweb.BConfig.RecoverFunc
 	beeweb.Get("/ping", func(ctx *beectx.Context) { _ = ctx.Output.Body([]byte("pong")) })
@@ -112,6 +116,7 @@ func TestMain(m *testing.M) {
 		_ = ctx.Output.Body([]byte(trace.SpanContextFromContext(ctx.Request.Context()).TraceID().String()))
 	})
 	beeweb.Get("/slow", func(ctx *beectx.Context) {
+		slowEntered <- struct{}{}
 		select {
 		case <-time.After(1500 * time.Millisecond):
 		case <-ctx.Request.Context().Done():
@@ -1312,8 +1317,10 @@ func TestStop_WaitsForRequestsInFlight(t *testing.T) {
 		body, _ := io.ReadAll(resp.Body)
 		done <- string(body)
 	}()
-	// Let the request reach the handler before shutting down.
-	time.Sleep(200 * time.Millisecond)
+	// Only a request that is in its handler keeps Stop waiting: net/http drops one it reads after
+	// Shutdown began. How long the request takes to get there depends on how busy the machine is, so
+	// wait for the handler itself and not for a fixed time.
+	<-slowEntered
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
