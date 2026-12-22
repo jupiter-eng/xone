@@ -10,6 +10,8 @@ follow [Semantic Versioning](https://semver.org/). Every module shares one versi
 
 ## [Unreleased]
 
+## [v1.9.0] - 2026-12-22
+
 ### Added
 
 - **xmanagement: the metrics on a port of their own.** With `XManagement.Port` set, `/metrics` is served there and no
