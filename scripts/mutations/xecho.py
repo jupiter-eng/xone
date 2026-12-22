@@ -188,7 +188,7 @@ mutate("the XEcho tracing switch reads the config", "xecho/xecho.go", "./xecho",
 mutate("XEcho mounts no metrics middleware with metrics off", "xecho/xecho.go", "./xecho", "TestMetric_",
        swap('\t\tif c.Metric {\n\t\t\te.Pre(middleware.Metric())', '\t\tif true {\n\t\t\te.Pre(middleware.Metric())'))
 mutate("XEcho registers no endpoint with metrics off", "xecho/xecho.go", "./xecho", "TestBuild_NoMetricsEndpointWhenDisabled",
-       swap('\t\tif c.Metric {\n\t\t\tif metricPathTaken(', '\t\tif true {\n\t\t\tif metricPathTaken('))
+       swap('\t\tif c.servesMetrics() {\n\t\t\tif metricPathTaken(', '\t\tif true {\n\t\t\tif metricPathTaken('))
 mutate("the XEcho metrics endpoint uses the configured path", "xecho/xecho.go", "./xecho", "TestBuild_MetricsPathConfigurable",
        swap('e.GET(c.MetricPath, serveMetrics)', 'e.GET("/metrics", serveMetrics)'))
 # Echo replaces a route registered earlier without a word: the endpoint disappeared, and the path
@@ -397,3 +397,28 @@ mutate("Stop cancels the ctx of a hijacked connection (xecho)", "internal/web/se
        swap('\tcancelBase()\n', '\t_ = cancelBase\n'))
 mutate("Start works again after a failed listen (xecho)", "internal/web/server.go", "./xecho", "TestStart_RetryAfterListenFailure",
        swap('\t\t\ts.srv, s.cancel = nil, nil\n', ''))
+
+section("the management port")
+# With XManagement.Port set MetricPath is the application's again, and all three places that treat it as
+# the framework's have to let go of it: the endpoint, the access log and the tracing
+mutate("the metrics endpoint leaves the port for the management one", "xecho/xecho.go", "./xecho", "TestManagementPort_LeavesMetricPathToTheApplication",
+       swap('\t\tif c.servesMetrics() {\n\t\t\tif metricPathTaken(', '\t\tif c.Metric {\n\t\t\tif metricPathTaken('))
+mutate("MetricPath is access-logged once the metrics have moved", "xecho/xecho.go", "./xecho", "TestManagementPort_LeavesMetricPathToTheApplication",
+       swap('\t\t\tif c.servesMetrics() {\n\t\t\t\t// The metrics endpoint is polled', '\t\t\tif c.Metric {\n\t\t\t\t// The metrics endpoint is polled'))
+mutate("MetricPath is traced once the metrics have moved", "xecho/xecho.go", "./xecho", "TestManagementPort_LeavesMetricPathToTheApplication",
+       swap('\tif !c.servesMetrics() {\n', '\tif !c.Metric {\n'))
+# Where the metrics are served and whether requests are counted are two things
+mutate("requests are counted once the metrics have moved", "xecho/xecho.go", "./xecho", "TestManagementPort_LeavesMetricPathToTheApplication",
+       swap('\t\tif c.Metric {\n\t\t\te.Pre(middleware.Metric())', '\t\tif c.servesMetrics() {\n\t\t\te.Pre(middleware.Metric())'))
+mutate("CurrentConfig carries that the metrics have moved", "xecho/xecho.go", "./xecho", "TestManagementPort_FollowsTheConfigFileAlone",
+       swap('\tc.metricsMoved = xmanagement.Enabled()\n', '\t_ = xmanagement.Enabled\n'))
+# Asked during assembly instead, a server given its own Config read the file found by default, and
+# xone.Run then refused the one WithConfigPath named
+mutate("a server given its own Config reads no file", "xecho/xecho.go", "./xecho", "TestWithConfig_AssemblesWithoutReadingTheConfigFile",
+       swap('\t\tx.conf, x.confErr = c, err\n', '\t\tc.metricsMoved = xmanagement.Enabled()\n\t\tx.conf, x.confErr = c, err\n'))
+mutate("a MetricPath with no effect is warned about", "xecho/xecho.go", "./xecho", "TestManagementPort_WarnsAboutAMetricPathWithNoEffect",
+       swap('if c.Metric && c.metricsMoved && c.MetricPath != DefaultConfig().MetricPath {', 'if false {'))
+mutate("the default MetricPath is not warned about", "xecho/xecho.go", "./xecho", "TestManagementPort_WarnsAboutAMetricPathWithNoEffect",
+       swap('if c.Metric && c.metricsMoved && c.MetricPath != DefaultConfig().MetricPath {', 'if c.Metric && c.metricsMoved {'))
+mutate("a MetricPath is not warned about with metrics off", "xecho/xecho.go", "./xecho", "TestManagementPort_WarnsAboutAMetricPathWithNoEffect",
+       swap('if c.Metric && c.metricsMoved && c.MetricPath != DefaultConfig().MetricPath {', 'if c.metricsMoved && c.MetricPath != DefaultConfig().MetricPath {'))

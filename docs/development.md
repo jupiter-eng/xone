@@ -30,6 +30,7 @@ xone/
 ├── xerror/  xutil/      no third-party dependencies
 ├── xapp/                application identity (name, version); it claims configuration and initializes nothing
 ├── xlog/                logging, built on log/slog, no third-party dependencies
+├── xmanagement/         a port of its own for /metrics and whatever else the operators need, no third-party dependencies
 ├── xflow/               flow orchestration with automatic rollback, no third-party dependencies
 ├── internal/
 │   ├── config/          config loading: locating, profiles / imports, merging, placeholders, strict decoding

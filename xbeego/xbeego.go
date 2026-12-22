@@ -19,6 +19,7 @@ import (
 	"github.com/jupiter-eng/xone/xconfig"
 	"github.com/jupiter-eng/xone/xerror"
 	"github.com/jupiter-eng/xone/xhook"
+	"github.com/jupiter-eng/xone/xmanagement"
 	"github.com/jupiter-eng/xone/xmetric"
 
 	// Using xbeego means tracing is there: xtrace installs the global TracerProvider and
@@ -214,6 +215,9 @@ func (x *XBeego) build() {
 			slog.Warn("xbeego invalid config, assembling the handler with defaults; Start will return the error", "error", err)
 		}
 		x.conf, x.confErr = c, err
+		if c.Metric && c.metricsMoved && c.MetricPath != DefaultConfig().MetricPath {
+			slog.Warn("xbeego MetricPath has no effect, the metrics are at /metrics on XManagement.Port", "path", c.MetricPath)
+		}
 		x.trusted = web.ParseProxies(c.TrustedProxies)
 
 		bindOnce.Do(func() {
@@ -255,7 +259,7 @@ func (x *XBeego) build() {
 		//
 		// Assembled inside out, so the slice below reads in the order a request travels.
 		h := http.Handler(beeweb.BeeApp.Handlers)
-		if c.Metric {
+		if c.servesMetrics() {
 			// A route of the application's own on the same path is reported rather than shadowed:
 			// the endpoint is answered in front of beego's router, so beego would never see that
 			// request and nothing would say so. It becomes a config error naming the field, the
@@ -283,7 +287,7 @@ func (x *XBeego) build() {
 		}
 		if c.Log {
 			skip := slices.Clone(c.LogSkipPaths)
-			if c.Metric {
+			if c.servesMetrics() {
 				// The metrics endpoint is polled every few seconds by the scraper; logging it is
 				// pure noise.
 				skip = append(skip, c.MetricPath)
@@ -421,7 +425,7 @@ func serveMetrics(path string, next http.Handler) http.Handler {
 // span per poll only floods the tracing backend -- the access log skips it for the same reason.
 // The decision is made on the path, comparing URL.Path only, as the access log's SkipPaths does.
 func skipMetrics(c Config, m func(http.Handler) http.Handler) func(http.Handler) http.Handler {
-	if !c.Metric {
+	if !c.servesMetrics() {
 		return m
 	}
 	return func(next http.Handler) http.Handler {
@@ -588,6 +592,7 @@ func fileConfig() (Config, error) {
 	if err := xconfig.Unmarshal(ConfigKey, &c); err != nil {
 		return DefaultConfig(), err
 	}
+	c.metricsMoved = xmanagement.Enabled()
 	return c, nil
 }
 

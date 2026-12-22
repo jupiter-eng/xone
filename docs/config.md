@@ -481,6 +481,7 @@ and its troubleshooting.
 | `XLog` | Logging | [xlog/README.md](../xlog/README.md#configuration) |
 | `XTrace` | Tracing | [xtrace/README.md](../xtrace/README.md#configuration) |
 | `XMetric` | Metrics | [xmetric/README.md](../xmetric/README.md#configuration) |
+| `XManagement` | The port the metrics are served on | [xmanagement/README.md](../xmanagement/README.md#configuration) |
 | `XGorm` | Databases | [xgorm/README.md](../xgorm/README.md#configuration) |
 | `XGorm` (`Driver: clickhouse`) | The ClickHouse driver | [xgorm/clickhouse/README.md](../xgorm/clickhouse/README.md#configuration) |
 | `XRedis` | Redis | [xredis/README.md](../xredis/README.md#configuration) |

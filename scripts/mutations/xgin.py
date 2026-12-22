@@ -127,7 +127,7 @@ mutate("the tracing switch reads the config", "xgin/xgin.go", "./xgin", "TestTra
 mutate("no metrics middleware is mounted with metrics off", "xgin/xgin.go", "./xgin", "TestMetric_",
        swap('\t\tif c.Metric {\n\t\t\te.Use(middleware.Metric())', '\t\tif true {\n\t\t\te.Use(middleware.Metric())'))
 mutate("no endpoint is registered with metrics off", "xgin/xgin.go", "./xgin", "TestBuild_NoMetricsEndpointWhenDisabled",
-       swap('\t\tif c.Metric {\n\t\t\tif metricPathTaken(', '\t\tif true {\n\t\t\tif metricPathTaken('))
+       swap('\t\tif c.servesMetrics() {\n\t\t\tif metricPathTaken(', '\t\tif true {\n\t\t\tif metricPathTaken('))
 mutate("the metrics endpoint uses the configured path", "xgin/xgin.go", "./xgin", "TestBuild_MetricsPathConfigurable",
        swap('e.GET(c.MetricPath, serveMetrics)', 'e.GET("/metrics", serveMetrics)'))
 # Registered on a path the application already uses, gin panics on the duplicate -- out of the
@@ -399,3 +399,28 @@ mutate("a panic ends the handler chain", "xgin/middleware/middleware.go", "./xgi
 # flaky network.
 mutate("a broken connection is logged as WARN", "xgin/middleware/middleware.go", "./xgin", "TestRecover_BrokenPipe",
        swap('slog.WarnContext(ctx, "connection broken"', 'slog.ErrorContext(ctx, "connection broken"'))
+
+section("the management port")
+# With XManagement.Port set MetricPath is the application's again, and all three places that treat it as
+# the framework's have to let go of it: the endpoint, the access log and the tracing
+mutate("the metrics endpoint leaves the port for the management one", "xgin/xgin.go", "./xgin", "TestManagementPort_LeavesMetricPathToTheApplication",
+       swap('\t\tif c.servesMetrics() {\n\t\t\tif metricPathTaken(', '\t\tif c.Metric {\n\t\t\tif metricPathTaken('))
+mutate("MetricPath is access-logged once the metrics have moved", "xgin/xgin.go", "./xgin", "TestManagementPort_LeavesMetricPathToTheApplication",
+       swap('\t\t\tif c.servesMetrics() {\n\t\t\t\t// The metrics endpoint is polled', '\t\t\tif c.Metric {\n\t\t\t\t// The metrics endpoint is polled'))
+mutate("MetricPath is traced once the metrics have moved", "xgin/xgin.go", "./xgin", "TestManagementPort_LeavesMetricPathToTheApplication",
+       swap('\tif !c.servesMetrics() {\n', '\tif !c.Metric {\n'))
+# Where the metrics are served and whether requests are counted are two things
+mutate("requests are counted once the metrics have moved", "xgin/xgin.go", "./xgin", "TestManagementPort_LeavesMetricPathToTheApplication",
+       swap('\t\tif c.Metric {\n\t\t\te.Use(middleware.Metric())', '\t\tif c.servesMetrics() {\n\t\t\te.Use(middleware.Metric())'))
+mutate("CurrentConfig carries that the metrics have moved", "xgin/xgin.go", "./xgin", "TestManagementPort_FollowsTheConfigFileAlone",
+       swap('\tc.metricsMoved = xmanagement.Enabled()\n', '\t_ = xmanagement.Enabled\n'))
+# Asked during assembly instead, a server given its own Config read the file found by default, and
+# xone.Run then refused the one WithConfigPath named
+mutate("a server given its own Config reads no file", "xgin/xgin.go", "./xgin", "TestWithConfig_AssemblesWithoutReadingTheConfigFile",
+       swap('\t\tg.conf, g.confErr = c, err\n', '\t\tc.metricsMoved = xmanagement.Enabled()\n\t\tg.conf, g.confErr = c, err\n'))
+mutate("a MetricPath with no effect is warned about", "xgin/xgin.go", "./xgin", "TestManagementPort_WarnsAboutAMetricPathWithNoEffect",
+       swap('if c.Metric && c.metricsMoved && c.MetricPath != DefaultConfig().MetricPath {', 'if false {'))
+mutate("the default MetricPath is not warned about", "xgin/xgin.go", "./xgin", "TestManagementPort_WarnsAboutAMetricPathWithNoEffect",
+       swap('if c.Metric && c.metricsMoved && c.MetricPath != DefaultConfig().MetricPath {', 'if c.Metric && c.metricsMoved {'))
+mutate("a MetricPath is not warned about with metrics off", "xgin/xgin.go", "./xgin", "TestManagementPort_WarnsAboutAMetricPathWithNoEffect",
+       swap('if c.Metric && c.metricsMoved && c.MetricPath != DefaultConfig().MetricPath {', 'if c.metricsMoved && c.MetricPath != DefaultConfig().MetricPath {'))

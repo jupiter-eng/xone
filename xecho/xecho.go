@@ -19,6 +19,7 @@ import (
 	"github.com/jupiter-eng/xone/xecho/middleware"
 	"github.com/jupiter-eng/xone/xerror"
 	"github.com/jupiter-eng/xone/xhook"
+	"github.com/jupiter-eng/xone/xmanagement"
 	"github.com/jupiter-eng/xone/xmetric"
 
 	// Using xecho means tracing is there: xtrace installs the global TracerProvider and
@@ -210,6 +211,9 @@ func (x *XEcho) build() {
 			slog.Warn("xecho invalid config, assembling the engine with defaults; Start will return the error", "error", err)
 		}
 		x.conf, x.confErr = c, err
+		if c.Metric && c.metricsMoved && c.MetricPath != DefaultConfig().MetricPath {
+			slog.Warn("xecho MetricPath has no effect, the metrics are at /metrics on XManagement.Port", "path", c.MetricPath)
+		}
 
 		e := echo.New()
 		applyConfig(e, c)
@@ -255,7 +259,7 @@ func (x *XEcho) build() {
 		}
 		if c.Log {
 			skip := slices.Clone(c.LogSkipPaths)
-			if c.Metric {
+			if c.servesMetrics() {
 				// The metrics endpoint is polled every few seconds by the scraper; logging it is
 				// pure noise.
 				skip = append(skip, c.MetricPath)
@@ -291,7 +295,7 @@ func (x *XEcho) build() {
 		// path kept being left out of the access log and the tracing (both go by MetricPath).
 		// Here it becomes a config error that names the field, the same one xgin and xbeego
 		// report (web.MetricPathTaken).
-		if c.Metric {
+		if c.servesMetrics() {
 			if metricPathTaken(e, c.MetricPath) {
 				x.confErr = errors.Join(x.confErr, web.MetricPathTaken(ConfigKey, c.MetricPath))
 				slog.Warn("xecho the application already has a route on MetricPath, the metrics endpoint was not registered; Start will return the error",
@@ -335,7 +339,7 @@ func serveMetrics(c echo.Context) error {
 // Middleware mounted on Pre has not routed yet, so the decision is made on the path, comparing
 // URL.Path only, as the access log's SkipPaths does.
 func skipMetrics(c Config, m echo.MiddlewareFunc) echo.MiddlewareFunc {
-	if !c.Metric {
+	if !c.servesMetrics() {
 		return m
 	}
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
@@ -480,6 +484,7 @@ func fileConfig() (Config, error) {
 	if err := xconfig.Unmarshal(ConfigKey, &c); err != nil {
 		return DefaultConfig(), err
 	}
+	c.metricsMoved = xmanagement.Enabled()
 	return c, nil
 }
 

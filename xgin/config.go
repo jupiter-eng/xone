@@ -175,6 +175,9 @@ type Config struct {
 	//
 	// When on, MetricPath (/metrics by default) is registered automatically and needs no route of
 	// your own.
+	//
+	// With XManagement.Port set the middleware records as before, while the metrics are served on
+	// that port and not here.
 	Metric bool `yaml:"Metric"`
 
 	// MetricPath is the path of the metrics endpoint. Defaults to /metrics, and must start with /
@@ -189,12 +192,18 @@ type Config struct {
 	// The framework serves this path itself, so the application must not register a route on it,
 	// whatever method: that collision fails startup with an error naming this field. Without the
 	// check gin would panic on the duplicate, again from inside the business's own routing code.
-	// To keep a route of your own there, move the endpoint with this field or turn it off with
-	// Metric: false.
+	//
+	// Deprecated: set XManagement.Port, which serves the metrics at /metrics on a port of its own
+	// and leaves this path to the application. While that port is not set, this field works as it
+	// always has.
 	MetricPath string `yaml:"MetricPath"`
 
 	// ZHTranslations translates validator's errors into Chinese. Off by default.
 	ZHTranslations bool `yaml:"ZHTranslations"`
+
+	// metricsMoved says XManagement serves the metrics, so MetricPath is left to the application.
+	// fileConfig sets it, and a Config taken from CurrentConfig carries it along.
+	metricsMoved bool
 }
 
 // TLSConfig is the server-side TLS configuration, the TLS block in the config file.
@@ -293,3 +302,7 @@ func (c Config) server() web.ServerConfig {
 		IdleTimeout:       c.IdleTimeout,
 	}
 }
+
+// servesMetrics reports whether this server serves MetricPath: with Metric on, unless XManagement
+// serves the metrics.
+func (c Config) servesMetrics() bool { return c.Metric && !c.metricsMoved }

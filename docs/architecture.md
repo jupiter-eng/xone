@@ -68,7 +68,7 @@ for an empty application importing only that integration:
 
 | Imports | Module graph (excluding the app itself) | Of which third-party |
 |---|---|---|
-| The core `github.com/jupiter-eng/xone` (xapp, xlog, xconfig, xflow, xhook, xerror, xutil, xtls, xonetest) | 3 | 2 |
+| The core `github.com/jupiter-eng/xone` (xapp, xlog, xmanagement, xconfig, xflow, xhook, xerror, xutil, xtls, xonetest) | 3 | 2 |
 | `xtrace` | 25 | 23 |
 | `xmetric` | 38 | 36 |
 | `xcache` (metrics through xmetric) | 42 | 39 |
@@ -100,7 +100,7 @@ changing a `go.mod`.
 - **An integration you do not use keeps its dependencies out of your module graph**, and its Go
   version requirement with them: the core stays on Go 1.24 while the integrations need Go 1.25
   because their upstreams do. Each integration can also take a major upgrade on its own.
-- The dependency-free ones (`xlog`, `xflow`, `xapp`) stay in the core: splitting into modules keeps
+- The dependency-free ones (`xlog`, `xmanagement`, `xflow`, `xapp`) stay in the core: splitting into modules keeps
   dependencies away from the caller, and with no dependencies to keep away there is no need for
   another module. `scripts/check.sh` pins the core's third-party modules at 3 or fewer.
 - **Swagger UI** compiles a whole frontend bundle into the binary: importing gin alone is 55
@@ -120,12 +120,13 @@ func New(cfg Config) (*T, io.Closer, error)                       // touches no 
 func New(ctx context.Context, cfg Config) (*T, io.Closer, error)  // one that connects or probes takes a ctx as well
 ```
 
-Zero assembly is the default path, and `New` guarantees it is **not the only path**: a test calls
-it directly for a clean instance, and a second configuration has a way out. The ones that block
-(`xgorm`, `xredis`, `xkafka`, `xtrace`) take a `ctx` and the ones that do not (`xlog`, `xmetric`,
-`xcache`, `xhttp`) do not — the signature says honestly whether this constructor can hold you up.
-A multi-instance module takes the configuration of one instance (`ClientConfig`). `check.sh`
-checks that every integration registering a stop hook has a `New`.
+Zero assembly is the default path, and `New` guarantees it is **not the only path**: a test
+calls it directly for a clean instance, and a second configuration has a way out. The ones
+that block (`xgorm`, `xredis`, `xkafka`, `xtrace`) take a `ctx` and the ones that do not
+(`xlog`, `xmanagement`, `xmetric`, `xcache`, `xhttp`) do not — the signature says honestly
+whether this constructor can hold you up. A multi-instance module takes the configuration of
+one instance (`ClientConfig`). `check.sh` checks that every integration registering a stop
+hook has a `New`.
 
 ### 3.1 Where the dependency's own shape forces an exception
 
@@ -270,6 +271,7 @@ holds an extension point and the upper layer injects into it:
 |---|---|---|
 | `internal/logext.SetTraceExtractor` | xtrace | Logs carry `trace_id` automatically while xlog does not depend on OpenTelemetry |
 | `internal/logext.AddObserver` | xmetric | Error log lines are counted while xlog does not depend on Prometheus |
+| `xmanagement.Handle` | xmetric | `/metrics` goes on the management port while xmanagement does not depend on Prometheus |
 | `internal/logext.WithKV` | xkafka | Each message's ctx carries the `topic` / `partition` / `offset` / `group` log fields while xkafka does not import xlog |
 | `xgorm.RegisterDialect` | driver modules such as xgorm/clickhouse | A driver is added while xgorm does not carry its dependencies |
 | A carrier's `TrustedPeer() bool` | xgin, xecho, xbeego | xtrace is told the peer is trusted while xtrace does not know them |

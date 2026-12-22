@@ -2,7 +2,7 @@
 
 Prometheus metrics: the native `*prometheus.Registry` comes from `xmetric.Registry()`, and day-to-day recording has a set of shortcuts that save the boilerplate.
 
-- The metrics endpoint is mounted at `/metrics` automatically by xgin / xecho / xbeego; without them, mount `xmetric.Handler()` yourself
+- Exported at `/metrics` with nothing to mount: on a port of its own once [`XManagement.Port`](../xmanagement/README.md) is set, otherwise on the application's port by xgin / xecho / xbeego
 - The shortcuts build metrics by name and reuse them by labels, with nothing to declare first
 - Duration metrics take a `time.Duration` and get the `_seconds` suffix automatically
 - `log_errors_total` (a count of Error-level logs) and `go_*` / `process_*` come with it
@@ -52,7 +52,7 @@ XMetric:
 ```
 
 - Either bucket set left out means the defaults, and writing one replaces it whole; buckets must be strictly increasing.
-- The path of the metrics endpoint is `XGin.MetricPath` / `XEcho.MetricPath`.
+- Where the metrics are served is set in the [`XManagement`](../xmanagement/README.md#configuration) block.
 
 ## API
 
@@ -69,7 +69,7 @@ XMetric:
 | `MustRegister(cs...)` | Registers a custom collector; registering the same one twice panics |
 | `Register(c)` / `RegisterAs[T](c) (T, error)` | Registers, reusing an existing instance with the same name and labels; **always use the return value** |
 | `ConstLabels()` / `Namespace()` / `HTTPDurationBuckets()` | Reads the configuration in effect, to fill into `prometheus.Opts` so your own metrics carry the same labels as the framework's |
-| `Handler() http.Handler` | The `/metrics` handler, to mount yourself in a service not using xgin / xecho / xbeego |
+| `Handler() http.Handler` | **Deprecated**: set [`XManagement.Port`](../xmanagement/README.md) instead, which needs no handler mounted. For one to wrap or to test with, pass `Registry()` to `promhttp.HandlerFor` |
 | `New(cfg) (*Metrics, io.Closer, error)` | The pure constructor: touches no globals, reads no config file, usable outside the framework |
 
 ## Notes

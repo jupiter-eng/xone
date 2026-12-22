@@ -90,8 +90,8 @@ XEcho:
   LogResponseHeaders: false  # response headers in the access log (credentials masked), off by default
   LogResponseBody: false   # the response body in the access log, off by default
   Trace: true              # a server span per request, with X-Trace-Id echoed back
-  Metric: true             # request metrics, with MetricPath mounted automatically
-  MetricPath: /metrics     # must start with /; with Metric on it is added to LogSkipPaths automatically
+  Metric: true             # request metrics, with MetricPath mounted automatically unless XManagement.Port is set
+  MetricPath: /metrics     # deprecated, set XManagement.Port instead; must start with /, added to LogSkipPaths automatically
 ```
 
 Compared with the XGin block, three fields are missing and writing them fails startup: `Mode`,
@@ -114,6 +114,8 @@ admin := xecho.New().WithConfig(c).WithRoutes(adminRoutes)
   range, write `private` alongside it (`[private, 203.0.113.0/24]`), and a malformed range fails
   startup. When the internal network also holds untrusted clients (an office network or VPN users
   can reach the service directly), do not use `private`: list the exact ranges, or write `[]`.
+- `MetricPath` is deprecated. [`XManagement.Port`](../xmanagement/README.md) serves the metrics on a port
+  of their own and leaves this path to the application; until it is set, `MetricPath` works as before.
 - `TLS.ClientCAFile` governs the whole port: `/metrics` requires a client certificate too. Inside
   a handler, `c.Request().TLS.PeerCertificates` says who it is.
 - xgin, xecho and xbeego can be used in one process: their config blocks are separate (`XGin` /
@@ -280,6 +282,7 @@ stack, the same rules as xgin).
 | `xecho http server error` | WARN | `error`: the line net/http reported, such as `http: TLS handshake error from 203.0.113.9:1234: EOF`; what `e.StdLogger` writes lands here too |
 | `xecho received the shutdown signal before starting, the server will not start` | WARN | The stop signal arrived before listening |
 | `xecho invalid config, assembling the engine with defaults; Start will return the error` | WARN | `error`; with an invalid config `Engine()` assembles from the defaults and `Start` returns that error |
+| `xecho MetricPath has no effect, the metrics are at /metrics on XManagement.Port` | WARN | `path`: the configured `MetricPath`, which is not the default and no longer serves anything; see [xmanagement](../xmanagement/README.md) |
 
 The global logging conventions are in
 [`docs/observability.md`](../docs/observability.md#logs).
@@ -503,12 +506,13 @@ be passed to a function expecting one: always pass `c.Request().Context()`.
 `/`, where a home page registered later silently replaces one or the other (with no error and no
 panic). So both fail while the config is read.
 
-The framework registers that path itself, so **a route of your own on it fails startup**, whatever
-method it was registered for. Echo would otherwise let the later registration replace the earlier
-one without a word: the metrics endpoint would simply be gone, and the path would keep being left
-out of the access log and the tracing, which both go by this field. The endpoint is registered
-after `WithRoutes` so that the collision is seen; echo applies `e.Use` per request, so your
-middleware covers it either way. xgin and xbeego report the same sentence.
+Unless `XManagement.Port` is set, the framework registers that path itself, so **a route of your
+own on it fails startup**, whatever method it was registered for. Echo would otherwise let the
+later registration replace the earlier one without a word: the metrics endpoint would simply be
+gone, and the path would keep being left out of the access log and the tracing, which both go by
+this field. The endpoint is registered after `WithRoutes` so that the collision is seen; echo
+applies `e.Use` per request, so your middleware covers it either way. xgin and xbeego report the
+same sentence.
 
 **The request body**: there is no limit, and a 64MB body measured fine. `c.FormValue`,
 `c.FormFile` and `c.Bind` parse multipart with a fixed 32MB spill threshold
@@ -536,7 +540,7 @@ query parameter makes `c.JSON` indent its output (`{"a":"b"}` becomes 15 bytes).
 | `TrustedProxies entry "::ffff:10.0.0.1" is an IPv4-mapped IPv6 address; write it as 10.0.0.1` (XEcho) | An IPv4-mapped IPv6 address or range in `TrustedProxies` | Write it as the message says: `::ffff:10.0.0.1` → `10.0.0.1`, `::ffff:10.0.0.0/104` → `10.0.0.0/8` |
 | A 500 `{"message":"Internal Server Error"}` with `validator not registered` in the access log's `errors` | A handler called `c.Validate` without a validator installed | `xecho.New().WithValidator(...)`, see [Notes](#notes) |
 | `field Mode not found in type xecho.Config` (same for `MaxMultipartMemory`, `ZHTranslations`) | An XGin block was copied over | Remove those fields, the reasoning is under [Configuration](#configuration) |
-| `XEcho.MetricPath="/metrics" is already registered as a route by the application` | The application registers a route on the path the framework serves the metrics endpoint on | Move one of the two (`MetricPath`, or your own route), or turn the endpoint off with `Metric: false` |
+| `XEcho.MetricPath="/metrics" is already registered as a route by the application` | The application registers a route on the path the framework serves the metrics endpoint on | Set [`XManagement.Port`](../xmanagement/README.md) to serve the metrics on a port of their own, or give the route another path |
 
 The `N handler(s) still running when the shutdown deadline passed` on shutdown is covered in
 [`docs/troubleshooting.md` "Runnable and shutdown"](../docs/troubleshooting.md#runnable-and-shutdown).

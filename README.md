@@ -98,21 +98,23 @@ an integration of your own.
 | [xkafka](xkafka/README.md) | [franz-go](https://github.com/twmb/franz-go) | The native `*kgo.Client` for producing; `Consume` registers a consumer: in order within a partition, committed only once handled, with retries and a dead letter topic, and the handlers in flight finished on exit |
 | [xcron](xcron/README.md) | [cronexpr](https://github.com/hashicorp/cronexpr) (for parsing only) | In-process scheduled jobs, each run carrying a trace and log fields, with the runs in flight finished on exit |
 | [xtrace](xtrace/README.md) | [OpenTelemetry](https://github.com/open-telemetry/opentelemetry-go) | Tracing, installed as the global TracerProvider |
-| [xmetric](xmetric/README.md) | [Prometheus](https://github.com/prometheus/client_golang) | Recording metrics, with `/metrics` mounted by xgin / xecho / xbeego |
+| [xmetric](xmetric/README.md) | [Prometheus](https://github.com/prometheus/client_golang) | Recording metrics, exported at `/metrics` |
+| [xmanagement](xmanagement/README.md) | — | A port of its own for `/metrics`, in a process with a web server or without, and for pprof or anything else the operators need |
 | [xlog](xlog/README.md) | [log/slog](https://pkg.go.dev/log/slog) (the standard library) | Structured logging, file rotation, per-request fields |
 | [xconfig](xconfig/README.md) | — | Reading a configuration block of your own |
 | [xflow](xflow/README.md) | — | Orchestrating a flow, rolling back automatically on a failure |
 | [xapp](xapp/README.md) · [xtls](xtls/README.md) | — | The application name / version · client TLS (shared by XGorm / XRedis / XHttp / XKafka) |
 
-`xconfig`, `xlog`, `xflow`, `xapp`, `xtls`, `xhook`, `xerror`, `xutil` and `xonetest` all live in the
-core module, and the core depends on yaml alone. A few need no import of their own and come along
-with something else:
+`xconfig`, `xlog`, `xmanagement`, `xflow`, `xapp`, `xtls`, `xhook`, `xerror`, `xutil` and `xonetest`
+all live in the core module, and the core depends on yaml alone. A few need no import of their own
+and come along with something else:
 
 | Module | Comes along with | When none of them is used |
 |---|---|---|
 | `xapp` (the `XApp` block) | `xone` itself | — |
 | `xlog` | xgin, xecho, xbeego, xcron | The framework does not take logging over and `slog.Default()` stays yours; to use it, import `github.com/jupiter-eng/xone/xlog` anonymously |
 | `xtrace`, `xmetric` | xgin, xecho, xbeego, xgorm, xredis, xhttp, xkafka; xcache brings xmetric alone and xcron xtrace alone | Import it anonymously when it is wanted, see [Observability, "Tracing"](docs/observability.md#tracing) |
+| `xmanagement` (the `XManagement` block) | xmetric | Import xmetric for its `/metrics`, or xmanagement alone to serve other handlers |
 
 ## Everyday usage
 

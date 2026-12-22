@@ -39,6 +39,7 @@ MySQL 8.0.46, Redis 7.0.15, ClickHouse 24.8.14).
 | [beego's own logs](../xbeego/README.md#behavior-measured) | `core/logs` writes plain text to the console | Routed into slog, with beego's eight levels folded onto slog's four | Output bypassing slog never reaches the logging platform |
 | [`XEcho`'s `e.Pre`](../xecho/README.md#behavior-measured) | Middleware on `e.Use` cannot see requests that ended inside Pre and cannot catch panics there | The built-in middleware sits on `e.Pre`, touches no request there, keeps the ctx on `echo.Context` and swaps it onto the request after routing | Auth, rate limiting and 301s in Pre reach neither the log nor the metrics; replacing the request in Pre breaks `MethodOverride` |
 | [`http.Server.ErrorLog`](../xgin/README.md#logs) | nil: writes through the standard library's log (INFO through slog, with a different message per line) | Routed into slog as WARN, with the message `<module> http server error` | Errors such as a failed TLS handshake cannot be searched or alerted on by message |
+| [`XManagement` stopping](../xmanagement/README.md#behavior-measured) | `Shutdown` waits 5s for a connection that has sent nothing yet | `Close` | The wait comes out of the one stop budget, while a scrape cut short is made again |
 | [`XGorm.Log: false`](../xgorm/README.md#behavior-measured) | Replaced by GORM's own stdout logger | Really prints nothing | That default implementation writes ANSI colors straight to `os.Stdout` |
 | [`XGorm.Log: true`](../xgorm/README.md#behavior-measured) | Parameter values are interpolated into the SQL before logging | Only the SQL with its placeholders is logged | Otherwise `WHERE password = ?` is logged with the real password |
 | [`XGorm` connecting](../xgorm/README.md#behavior-measured) | `gorm.Open` pings once on its own | Turned off, in favor of the framework's ctx-aware probe | It uses its own context, beyond the reach of the stop signal and the retries |
@@ -106,5 +107,6 @@ XGorm, XRedis and XKafka each probe once at startup through one shared implement
 | [xecho](../xecho/README.md#behavior-measured) | echo: client_ip, error rendering, route templates, group fallback routes, `e.Pre`, timeout middleware, panics, gommon logs, compression, the multipart threshold, strict route matching |
 | [xbeego](../xbeego/README.md#behavior-measured) | beego: route templates and the filter positions, client_ip, panic recovery, the `logs` package, the server timeouts, what `web.Run` sets up that this does not, the module graph |
 | [xmetric](../xmetric/README.md#behavior-measured) | client_golang: buckets, names, constant labels |
+| [xmanagement](../xmanagement/README.md#behavior-measured) | net/http: closing with a silent connection open |
 | [xtrace](../xtrace/README.md#behavior-measured) | The OTel SDK: sampling, service.name, forwarding |
 | [xlog](../xlog/README.md#behavior-measured) | `Perm`, rotated file names, timezones |

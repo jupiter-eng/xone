@@ -723,6 +723,31 @@ mutate("a Run whose load failed hands the configuration back too", "xone.go", ".
 \tdefer config.Reset()
 '''))
 
+section("The management port")
+_MGMT = "xmanagement/xmanagement.go"
+# Logged and carried on with, the service would run with nobody able to scrape it
+mutate("a management port already taken fails startup", _MGMT, ".", "TestInitXManagement_FailsStartupOnAPortAlreadyTaken",
+       swap('\tcloser = cl\n\treturn err\n', '\tcloser = cl\n\t_ = err\n\treturn nil\n'))
+mutate("no management port is opened while Port is not set", _MGMT, ".", "TestInitXManagement_OpensNothingWithoutAPort",
+       swap('err != nil || c.Port == 0 {', 'err != nil {'))
+mutate("New validates the management port configuration", _MGMT, ".", "TestNew_RejectsAPortOutOfRange",
+       swap('if err := cfg.Validate(); err != nil {', 'if err := cfg.Validate(); false && err != nil {'))
+# http.Server.Shutdown takes a connection that has sent nothing for a busy one during its first 5s, and that wait
+# comes out of the stop budget every other component shares
+mutate("closing the management port waits for no connection", _MGMT, ".", "TestCloseXManagement_DoesNotWaitForASilentConnection",
+       swap('\treturn closer.Close()\n', '\treturn closer.(*http.Server).Shutdown(context.Background())\n'))
+mutate("half a request header cannot hold a management connection", _MGMT, ".", "TestNew_BoundsSlowClientsButNotALongResponse",
+       swap('\t\tReadHeaderTimeout: 10 * time.Second,\n', ''))
+mutate("the management server's own errors reach slog", _MGMT, ".", "TestNew_ServerErrorsReachSlogUnderAFixedMessage",
+       swap('\t\tErrorLog:          web.ErrorLog("xmanagement"),\n', ''), swap('var closer io.Closer\n', 'var closer io.Closer\nvar _ = web.ErrorLog\n'))
+mutate("the management port is up before the clients", _MGMT, ".", "TestHooks_UpBeforeTheClientsAndDownAfterThem",
+       swap('xhook.At(xhook.StageTelemetry)', 'xhook.At(xhook.StageServer)'))
+# The web frameworks drop their own endpoint on this answer: a yes with no port behind it leaves the metrics nowhere
+mutate("a management block without a port does not count as enabled", "xmanagement/config.go", ".", "TestEnabled",
+       swap('xconfig.Unmarshal(ConfigKey, &c) == nil && c.Port != 0', 'xconfig.Unmarshal(ConfigKey, &c) == nil'))
+mutate("an invalid management block does not count as enabled", "xmanagement/config.go", ".", "TestEnabled",
+       swap('xconfig.Unmarshal(ConfigKey, &c) == nil && c.Port != 0', 'xconfig.Unmarshal(ConfigKey, &c) != nil || c.Port != 0'))
+
 section("Startup output")
 # The banner is printed in a terminal alone: in a container, redirected or behind a log collector,
 # multi-line ASCII art is unparsable garbage in the logging platform

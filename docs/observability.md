@@ -12,6 +12,7 @@ README (the index is in [`config.md`](config.md#config-blocks--module-documentat
 | Business logs carrying `trace_id` and per-request fields | [Logs](#logs): use `slog.InfoContext(ctx, …)` and `xlog.AddKV(ctx, k, v)` |
 | The access log fields and the masking rules | [xgin "Access log"](../xgin/README.md#access-log) (xecho's and xbeego's fields and rules are identical, see [xecho](../xecho/README.md#access-log) and [xbeego](../xbeego/README.md#access-log)) |
 | Building a dashboard: which metrics the framework ships | [Metrics](#metrics) |
+| Where to scrape them, off the public port or from a process with no web server | [xmanagement](../xmanagement/README.md) |
 | How tracing propagates and whose headers are accepted | [Propagation and the trust boundary](#propagation-and-the-trust-boundary) |
 | Exporting spans | [xtrace "Quick start"](../xtrace/README.md#quick-start): `xtrace.AddSpanProcessor(...)` |
 
@@ -102,7 +103,8 @@ Each module's own logs are under "Observability" in its README:
 [xgorm](../xgorm/README.md#logs) (`xgorm connected`, SQL logs) ·
 [xredis](../xredis/README.md#logs) (`xredis connected`, `redis command`, `redis pipeline`) ·
 [xhttp](../xhttp/README.md#logs) (`xhttp ready`, `http request`) ·
-[xcache](../xcache/README.md#logs) · [xkafka](../xkafka/README.md#logs)
+[xcache](../xcache/README.md#logs) · [xmanagement](../xmanagement/README.md#observability)
+(`xmanagement listening`) · [xkafka](../xkafka/README.md#logs)
 (`kafka produce failed`, `kafka message failed` / `kafka message dead-lettered` /
 `kafka message skipped, …` / `kafka handler panicked`, with the handler's logs carrying `topic` /
 `partition` / `offset` / `group`) · [xcron](../xcron/README.md#logs) (`cron job finished` /
@@ -111,6 +113,10 @@ Each module's own logs are under "Observability" in its README:
 `xflow step … done` is INFO and `… failed` is WARN) · [xtrace](../xtrace/README.md#logs).
 
 ## Metrics
+
+They are served at `/metrics`: on a port of its own once [`XManagement.Port`](../xmanagement/README.md) is
+set, which a process with no web server can do as well, and otherwise on the application's port by
+xgin / xecho / xbeego.
 
 Every metric the framework ships carries `XMetric.ConstLabels`; apart from client_golang's own
 `go_*` / `process_*`, the names are also prefixed with `XMetric.Namespace` when one is set:

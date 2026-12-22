@@ -219,6 +219,9 @@ type Config struct {
 	// an application that registers a route on that path has to drop it or move this one, and
 	// until it does, startup fails with an error naming MetricPath rather than the route being
 	// shadowed without a word.
+	//
+	// With XManagement.Port set the middleware records as before, while the metrics are served on
+	// that port and not here.
 	Metric bool `yaml:"Metric"`
 
 	// MetricPath is the path of the metrics endpoint. Defaults to /metrics, and must start with /
@@ -232,6 +235,10 @@ type Config struct {
 	// exactly this template fails startup with an error naming this field rather than never being
 	// reached, see Metric. A pattern that merely happens to match it (/:page) is left alone: it
 	// was never meant to be this endpoint.
+	//
+	// Deprecated: set XManagement.Port, which serves the metrics at /metrics on a port of its own
+	// and leaves this path to the application. While that port is not set, this field works as it
+	// always has.
 	MetricPath string `yaml:"MetricPath"`
 
 	// RecoverPanic takes beego's panic recovery over (web.BConfig.RecoverFunc). On by default.
@@ -279,6 +286,10 @@ type Config struct {
 	// These lines carry no trace_id: beego's logs API has no ctx to take one from. A handler that
 	// wants one writes through slog with the request's ctx (c.Ctx.Request.Context()).
 	BeegoLogs bool `yaml:"BeegoLogs"`
+
+	// metricsMoved says XManagement serves the metrics, so MetricPath is left to the application.
+	// fileConfig sets it, and a Config taken from CurrentConfig carries it along.
+	metricsMoved bool
 }
 
 // TLSConfig is the server-side TLS configuration, the TLS block in the config file.
@@ -367,3 +378,7 @@ func (c Config) server() web.ServerConfig {
 		IdleTimeout:       c.IdleTimeout,
 	}
 }
+
+// servesMetrics reports whether this server serves MetricPath: with Metric on, unless XManagement
+// serves the metrics.
+func (c Config) servesMetrics() bool { return c.Metric && !c.metricsMoved }

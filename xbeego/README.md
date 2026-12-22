@@ -104,8 +104,8 @@ XBeego:
   LogResponseHeaders: false  # response headers in the access log (credentials masked), off by default
   LogResponseBody: false   # the response body in the access log, off by default
   Trace: true              # a server span per request, with X-Trace-Id echoed back
-  Metric: true             # request metrics, with MetricPath served automatically
-  MetricPath: /metrics     # must start with /; with Metric on it is added to LogSkipPaths automatically
+  Metric: true             # request metrics, with MetricPath served automatically unless XManagement.Port is set
+  MetricPath: /metrics     # deprecated, set XManagement.Port instead; must start with /, added to LogSkipPaths automatically
   RecoverPanic: true       # take beego's recovery slot over (process-wide, settled by the first assembly)
   BeegoLogs: true          # route beego's own logs package into slog (process-wide, settled by the first assembly)
 ```
@@ -130,6 +130,8 @@ and therefore runs once per process, during the first assembly -- so register fi
   range, write `private` alongside it (`[private, 203.0.113.0/24]`), and a malformed range fails
   startup. When the internal network also holds untrusted clients (an office network or VPN users
   can reach the service directly), do not use `private`: list the exact ranges, or write `[]`.
+- `MetricPath` is deprecated. [`XManagement.Port`](../xmanagement/README.md) serves the metrics on a port
+  of their own and leaves this path to the application; until it is set, `MetricPath` works as before.
 - `TLS.ClientCAFile` governs the whole port: `/metrics` requires a client certificate too. Inside
   a controller, `c.Ctx.Request.TLS.PeerCertificates` says who it is.
 - `RecoverPanic` and `BeegoLogs` are process-wide because the things they take over are
@@ -282,6 +284,9 @@ response body recorded up to 4KB; an upload and a compressed response are record
 - `xbeego RecoverPanic and BeegoLogs are process-wide and were settled by the first assembly ...`
   (WARN) with `recover_panic` and `beego_logs`, what stands, and `ignored_recover_panic` and
   `ignored_beego_logs`, what this instance asked for
+- `xbeego MetricPath has no effect, the metrics are at /metrics on XManagement.Port` (WARN) with
+  `path`, the configured `MetricPath`, which is not the default and no longer serves anything; see
+  [xmanagement](../xmanagement/README.md)
 - `xbeego http server error` (WARN) -- `error`: the line net/http reported through
   `http.Server.ErrorLog`, such as `http: TLS handshake error from 203.0.113.9:1234: EOF`
 - `beego internal log` -- beego's own `logs` package, with its text under `message`, its level
@@ -350,4 +355,4 @@ scan, while Go's pruning keeps every one of them out of the binary.
 | `XBeego.Port` ignored, the service listens on beego's `httpport` | `web.Run` is still being called somewhere. `xone.MustRun(xbeego.New())` replaces it |
 | `cannot reach ...` lines still plain text on stderr | `BeegoLogs: false`, or the application calls `logs.SetLogger(...)` after `xone.Run` has assembled |
 | `xbeego: listen on 0.0.0.0:8080 failed: address already in use` | Another process has the port, or `web.Run` is still running beside this server |
-| `XBeego.MetricPath="/metrics" is already registered as a route by the application` | The application registers a beego route on the path the framework serves the metrics endpoint on. The endpoint is answered in front of beego's router, so that route would never be reached; it fails startup instead of being shadowed without a word. Move one of the two, or set `Metric: false`. A pattern that merely happens to match (`/:page`) is left alone |
+| `XBeego.MetricPath="/metrics" is already registered as a route by the application` | The application registers a beego route on the path the framework serves the metrics endpoint on. The endpoint is answered in front of beego's router, so that route would never be reached; it fails startup instead of being shadowed without a word. Set [`XManagement.Port`](../xmanagement/README.md) to serve the metrics on a port of their own, or give the route another path. A pattern that merely happens to match (`/:page`) is left alone |

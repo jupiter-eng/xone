@@ -64,6 +64,8 @@ func (s *serveOnce) Stop(ctx context.Context) error { return s.g.Stop(ctx) }
 func TestEndToEnd(t *testing.T) {
 	dir := t.TempDir()
 	cfg := filepath.Join(dir, "application.yml")
+	management := fmt.Sprintf("127.0.0.1:%d", freePort(t))
+	t.Setenv("DEMO_MANAGEMENT_PORT", strings.TrimPrefix(management, "127.0.0.1:"))
 	os.WriteFile(cfg, []byte(`
 XApp:
   Name: xone.demo.app
@@ -82,6 +84,9 @@ XMetric:
     env: "${DEMO_ENV:dev}"
   GoMetrics: false
   ProcessMetrics: false
+XManagement:
+  Host: 127.0.0.1
+  Port: ${DEMO_MANAGEMENT_PORT}
 `), 0o644)
 
 	// Each case starts from a clean configuration: what was loaded is cleared, this file is loaded,
@@ -98,6 +103,7 @@ XMetric:
 	var framework strings.Builder
 	fwLogger := slog.New(slog.NewTextHandler(&framework, nil))
 
+	var out string // what the management port exports once the work is done
 	err := xone.Run(&oneShot{work: func(ctx context.Context) error {
 		// The business code knows the native OpenTelemetry / slog / prometheus alone
 		ctx, span := otel.Tracer("demo").Start(ctx, "do_work")
@@ -108,6 +114,9 @@ XMetric:
 
 		// Without one line of instrumentation, this error log becomes log_errors_total by itself
 		slog.ErrorContext(ctx, "something went wrong")
+
+		// There is no web server in this process: the port comes from the XManagement block alone
+		out = scrape(t, management)
 		return nil
 	}}, xone.WithConfigPath(cfg), xone.WithLogger(fwLogger))
 	if err != nil {
@@ -123,7 +132,7 @@ XMetric:
 		// stage
 		wantInit := []string{
 			"xapp.loadConfig", "xlog.initXLog", // StageLog
-			"xmetric.initXMetric", "xtrace.initXTrace", // StageTelemetry
+			"xmanagement.initXManagement", "xmetric.initXMetric", "xtrace.initXTrace", // StageTelemetry
 			"xcache.initXCache", "xhttp.initXHttp", // StageClient
 			"xgin.loadConfig", // StageServer
 		}
@@ -137,11 +146,15 @@ XMetric:
 		// xapp / xgin / xmetric have no resource to close and do not appear here
 		wantStop := []string{
 			"xhttp.closeXHttp", "xcache.closeXCache",
-			"xtrace.closeXTrace",
+			"xtrace.closeXTrace", "xmanagement.closeXManagement",
 			"xlog.closeXLog",
 		}
 		if got := extract(framework.String(), "stopping"); !equal(got, wantStop) {
 			t.Errorf("shutdown order=%v want=%v", got, wantStop)
+		}
+		if conn, err := net.Dial("tcp", management); err == nil {
+			conn.Close()
+			t.Error("the management port must be closed once Run has returned")
 		}
 	})
 
@@ -156,7 +169,6 @@ XMetric:
 
 	t.Run("metrics carry the prefix, the constant labels and the application identity", func(t *testing.T) {
 		// service_name / service_version come from the XApp block by themselves, named as the log fields are
-		out := scrape(t)
 		if !strings.Contains(out, `demo_jobs{env="dev",result="ok",service_name="xone.demo.app",service_version="v0.1.0"} 1`) {
 			t.Errorf("the prefix, the constant labels, the environment variable default and the XApp identity must all take effect\ngot=\n%s", out)
 		}
@@ -164,7 +176,6 @@ XMetric:
 
 	t.Run("error logs are counted by themselves", func(t *testing.T) {
 		// This one spans three modules: xlog's observer -> xmetric's counter -> /metrics
-		out := scrape(t)
 		if !strings.Contains(out, `demo_log_errors_total{`) {
 			t.Fatalf("log_errors_total must be there (the business wrote no instrumentation at all)\ngot=\n%s", out)
 		}
@@ -226,35 +237,20 @@ func findLog(t *testing.T, dir, msg string) map[string]any {
 	return nil
 }
 
-// scrape scrapes /metrics once
-func scrape(t *testing.T) string {
+// scrape scrapes /metrics on addr once
+func scrape(t *testing.T, addr string) string {
 	t.Helper()
-	w := newRecorder()
-	xmetric.Handler().ServeHTTP(w, newRequest())
-	return w.body()
-}
-
-func newRecorder() *recorder { return &recorder{} }
-
-type recorder struct {
-	http.ResponseWriter
-	buf    strings.Builder
-	header http.Header
-}
-
-func (r *recorder) Header() http.Header {
-	if r.header == nil {
-		r.header = http.Header{}
+	resp, err := http.Get("http://" + addr + "/metrics")
+	if err != nil {
+		t.Error(err)
+		return ""
 	}
-	return r.header
-}
-func (r *recorder) Write(p []byte) (int, error) { return r.buf.Write(p) }
-func (r *recorder) WriteHeader(int)             {}
-func (r *recorder) body() string                { return r.buf.String() }
-
-func newRequest() *http.Request {
-	req, _ := http.NewRequest("GET", "/metrics", nil)
-	return req
+	defer resp.Body.Close()
+	b, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Error(err)
+	}
+	return string(b)
 }
 
 // TestServe runs the few lines of main as they are: start the server, make a request, shut down

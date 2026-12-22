@@ -19,6 +19,7 @@ var configDocs = map[string]docSection{
 	"XLog":        {"xlog/README.md", "Configuration"},
 	"XTrace":      {"xtrace/README.md", "Configuration"},
 	"XMetric":     {"xmetric/README.md", "Configuration"},
+	"XManagement": {"xmanagement/README.md", "Configuration"},
 	"XGorm":       {"xgorm/README.md", "Configuration"},
 	"XRedis":      {"xredis/README.md", "Configuration"},
 	"XKafka":      {"xkafka/README.md", "Configuration"},

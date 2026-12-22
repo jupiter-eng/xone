@@ -19,6 +19,7 @@ import (
 	"github.com/jupiter-eng/xone/xconfig"
 	"github.com/jupiter-eng/xone/xerror"
 	"github.com/jupiter-eng/xone/xhook"
+	"github.com/jupiter-eng/xone/xmanagement"
 )
 
 // Metrics is the metrics setup assembled from one configuration.
@@ -155,6 +156,9 @@ func active() *Metrics {
 func Registry() *prometheus.Registry { return active().Registry }
 
 // Handler returns the HTTP handler for /metrics.
+//
+// Deprecated: set XManagement.Port, which serves the metrics at /metrics on a port of its own with nothing to mount.
+// For a handler to wrap or to test with, pass Registry() to promhttp.HandlerFor.
 func Handler() http.Handler { return active().Handler }
 
 // MustRegister registers a custom collector on the current Registry; registering the same one twice panics.
@@ -207,7 +211,12 @@ func (noopCloser) Close() error { return nil }
 // init puts metrics before the clients are ready, or the points they record are not collected.
 func init() {
 	xhook.BeforeStart(initXMetric, xhook.At(xhook.StageTelemetry))
+	xmanagement.Handle("/metrics", http.HandlerFunc(serveMetrics))
 }
+
+// serveMetrics is /metrics on the management port. The handler is taken per request: the one in effect here in init is
+// the fallback instance's, which exports nothing of what is recorded once initXMetric has run.
+func serveMetrics(w http.ResponseWriter, r *http.Request) { active().Handler.ServeHTTP(w, r) }
 
 // initXMetric reads the configuration and then assembles the metrics setup.
 func initXMetric(context.Context) error {
