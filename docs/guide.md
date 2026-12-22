@@ -87,7 +87,7 @@ stop signal arrives, and any blocking call should be given it.
 | Stage | Used for | Who is in it |
 |---|---|---|
 | `StageLog` | First up and last down, so that the other components' start and stop lines can be written at all | xlog, xapp, xflow (which only reads config) |
-| `StageTelemetry` | Has to come before the clients, so their spans attach and their metrics are collected | xtrace, xmetric |
+| `StageTelemetry` | Has to come before the clients, so their spans attach and their metrics are collected | xtrace, xmetric, xmanagement |
 | `StageClient` | The clients the business depends on | xgorm, xredis, xcache, xhttp, xkafka (the producer client) |
 | `StageBusiness` | Your own business resources: warm-ups, scheduled jobs, subscriptions. **This is what you get without `At`** | your hooks |
 | `StageServer` | Anything serving the outside: last up, first down | xgin, xecho, xbeego, xginswagger (which reads config), xcron (the scheduler), xkafka (consumers) |
@@ -301,7 +301,7 @@ t.Cleanup(func() { closer.Close() })
 ```
 
 The ones that block (`xgorm`, `xredis`, `xtrace`) take a `ctx`, and the ones that do not (`xlog`,
-`xmetric`, `xcache`, `xhttp`) do not. `New` takes the configuration of one instance
+`xmanagement`, `xmetric`, `xcache`, `xhttp`) do not. `New` takes the configuration of one instance
 (`xgorm.ClientConfig`, `xredis.ClientConfig`, `xcache.ClientConfig`, and `Config` in the other
 modules), and it always starts from `DefaultClientConfig()` / `DefaultConfig()`: a zero struct does
 not pass validation (`MaxOpenConns` has to be > 0, for instance).

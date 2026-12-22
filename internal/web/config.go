@@ -104,7 +104,7 @@ func (c ServerConfig) ValidateTimeouts() error {
 func MetricPathTaken(key, path string) error {
 	return fmt.Errorf("%s.MetricPath=%q is already registered as a route by the application; "+
 		"the framework serves the metrics endpoint on that path and the two cannot share it: "+
-		"give one of them another path, or turn the endpoint off with %s.Metric: false", key, path, key)
+		"set XManagement.Port to serve the metrics on a port of their own, or give the route another path", key, path)
 }
 
 // tlsEnabled reports whether TLS is configured

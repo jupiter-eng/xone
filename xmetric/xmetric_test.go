@@ -3,7 +3,10 @@ package xmetric
 import (
 	"bytes"
 	"context"
+	"fmt"
+	"io"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -14,6 +17,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/jupiter-eng/xone/internal/hook"
+	"github.com/jupiter-eng/xone/internal/testkit"
 	"github.com/jupiter-eng/xone/xapp"
 	"github.com/jupiter-eng/xone/xlog"
 	"github.com/jupiter-eng/xone/xonetest"
@@ -804,6 +808,32 @@ func TestInitXMetric_ConfigAppliedToGlobalInstance(t *testing.T) {
 	}
 	if got := ConstLabels()["env"]; got != "test" {
 		t.Errorf("ConstLabels want test, got %q", got)
+	}
+}
+
+func TestManagementPort_ServesTheInstanceInEffect(t *testing.T) {
+	// The endpoint is registered in init, when there is only the fallback instance: a handler taken there would export
+	// nothing of what the service records.
+	keepGlobals(t)
+	port := testkit.FreePort(t)
+	xonetest.UseConfigYAML(t, fmt.Sprintf("XManagement:\n  Host: 127.0.0.1\n  Port: %d\n", port))
+	xonetest.StartHooks(t)
+	CounterInc("management_port_total")
+
+	resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/metrics", port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != 200 || !strings.Contains(string(body), "\nmanagement_port_total 1\n") {
+		t.Errorf("got=%d\n%s", resp.StatusCode, body)
+	}
+	if !strings.Contains(string(body), "\ngo_goroutines ") {
+		t.Errorf("the runtime's own metrics belong on it as well, got=\n%s", body)
 	}
 }
 

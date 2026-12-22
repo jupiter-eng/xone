@@ -478,7 +478,7 @@ func TestRun_StartsWithDefaultsWhenNoConfigFile(t *testing.T) {
 	// one line of it, which is why the bug where "with no configuration file every Unmarshal reports
 	// being read too early and the server never comes up" went unnoticed for so long
 	r := &recorder{}
-	chdir(t, t.TempDir()) // nothing at the conventional paths
+	t.Chdir(t.TempDir()) // nothing at the conventional paths
 	os.Args = []string{"svc"}
 	config.Reset()
 	t.Setenv(config.EnvKey, "")
@@ -497,21 +497,6 @@ func TestRun_StartsWithDefaultsWhenNoConfigFile(t *testing.T) {
 	if cfg.Name != "default" {
 		t.Errorf("with no configuration file the defaults must be read, got=%q", cfg.Name)
 	}
-}
-
-// chdir switches the working directory and switches back when the test ends. See the note on the
-// helper of the same name in internal/config: testing.T.Chdir needs Go 1.24, and the core module's
-// floor is not raised for a test helper.
-func chdir(t *testing.T, dir string) {
-	t.Helper()
-	old, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chdir(dir); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.Chdir(old) })
 }
 
 func TestRun_WaitsForServiceExitBeforeClosing(t *testing.T) {

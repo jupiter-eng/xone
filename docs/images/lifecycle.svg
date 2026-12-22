@@ -48,8 +48,8 @@
   <line x1="308.0" y1="187.0" x2="321.0" y2="187.0" class="edge" marker-end="url(#arrow)"/>
   <rect x="460.5" y="150" width="121.5" height="74" rx="6" class="st"/>
   <text x="521.2" y="172" font-size="13" font-weight="700" text-anchor="middle" class="st-t">Telemetry</text>
-  <text x="521.2" y="190" font-size="10.5" text-anchor="middle" class="st-m">xtrace</text>
-  <text x="521.2" y="205" font-size="10.5" text-anchor="middle" class="st-m">xmetric</text>
+  <text x="521.2" y="190" font-size="10.5" text-anchor="middle" class="st-m">xtrace · xmetric</text>
+  <text x="521.2" y="205" font-size="10.5" text-anchor="middle" class="st-m">xmanagement</text>
   <line x1="445.5" y1="187.0" x2="458.5" y2="187.0" class="edge" marker-end="url(#arrow)"/>
   <rect x="598.0" y="150" width="121.5" height="74" rx="6" class="st"/>
   <text x="658.8" y="172" font-size="13" font-weight="700" text-anchor="middle" class="st-t">Client</text>

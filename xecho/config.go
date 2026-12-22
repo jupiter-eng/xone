@@ -183,14 +183,16 @@ type Config struct {
 	// response no longer carries X-Trace-Id back.
 	Trace bool `yaml:"Trace"`
 
-	// Metric enables the metrics middleware. On by default.
+	// Metric decides whether requests are counted: http_requests_total and
+	// http_request_duration_seconds. On by default. It is not deprecated along with MetricPath:
+	// wherever the metrics are served, this is the switch.
 	//
-	// When on, MetricPath (/metrics by default) is registered automatically and needs no route
-	// of your own.
+	// Until XManagement.Port is set, it also serves the metrics here, at MetricPath (/metrics by
+	// default), with no route to register.
 	Metric bool `yaml:"Metric"`
 
-	// MetricPath is the path of the metrics endpoint. Defaults to /metrics, and must start with /
-	// while Metric is on.
+	// MetricPath is where this server serves the metrics until XManagement.Port is set; with that
+	// port set it has no effect. Defaults to /metrics, and must start with / while Metric is on.
 	//
 	// Echo does not reject other spellings, it rewrites them (measured on v4.16.0): writing
 	// metrics registers /metrics while the access log skips metrics, so the two no longer match;
@@ -202,9 +204,16 @@ type Config struct {
 	// whatever method: that collision fails startup with an error naming this field. Without the
 	// check echo would let the later registration replace the earlier one with no error and no
 	// panic — the metrics endpoint would be gone while the path kept being left out of the access
-	// log and the tracing, which both go by this field. To keep a route of your own there, move
-	// the endpoint with this field or turn it off with Metric: false.
+	// log and the tracing, which both go by this field.
+	//
+	// Deprecated: set XManagement.Port, which serves the metrics at /metrics on a port of its own
+	// and leaves this path to the application. Until that port is set this field works as it always
+	// has, and it is removed in the next major version.
 	MetricPath string `yaml:"MetricPath"`
+
+	// metricsMoved says XManagement serves the metrics, so MetricPath is left to the application.
+	// fileConfig sets it, and a Config taken from CurrentConfig carries it along.
+	metricsMoved bool
 }
 
 // TLSConfig is the server-side TLS configuration, the TLS block in the config file.
@@ -292,3 +301,7 @@ func (c Config) server() web.ServerConfig {
 		IdleTimeout:       c.IdleTimeout,
 	}
 }
+
+// servesMetrics reports whether this server serves MetricPath: with Metric on, unless XManagement
+// serves the metrics.
+func (c Config) servesMetrics() bool { return c.Metric && !c.metricsMoved }

@@ -132,12 +132,12 @@
             "boolean",
             "string"
           ],
-          "description": "enables the metrics middleware. On by default. When on, MetricPath (/metrics by default) is served by the framework and needs no route of your own. It is answered before the request reaches beego, so beego's router never sees it: an application that registers a route on that path has to drop it or move this one, and until it does, startup fails with an error naming MetricPath rather than the route being shadowed without a word.",
+          "description": "decides whether requests are counted: http_requests_total and http_request_duration_seconds. On by default. It is not deprecated along with MetricPath: wherever the metrics are served, this is the switch. Until XManagement.Port is set, it also serves the metrics here, at MetricPath (/metrics by default), with no route to register. That path is answered before the request reaches beego, so beego's router never sees it: an application that registers a route on it has to give the route another path or set that port, and until it does, startup fails with an error naming MetricPath rather than the route being shadowed without a word.",
           "pattern": "\\$\\{"
         },
         "MetricPath": {
           "type": "string",
-          "description": "is the path of the metrics endpoint. Defaults to /metrics, and must start with / while Metric is on. It is matched on URL.Path exactly, as the access log's SkipPaths does, so a spelling without the leading / would match nothing and leave the endpoint unreachable without a word. That is why it is rejected at startup instead. The framework answers this path in front of beego's router, so a beego route registered on exactly this template fails startup with an error naming this field rather than never being reached, see Metric. A pattern that merely happens to match it (/:page) is left alone: it was never meant to be this endpoint."
+          "description": "is where this server serves the metrics until XManagement.Port is set; with that port set it has no effect. Defaults to /metrics, and must start with / while Metric is on. It is matched on URL.Path exactly, as the access log's SkipPaths does, so a spelling without the leading / would match nothing and leave the endpoint unreachable without a word. That is why it is rejected at startup instead. The framework answers this path in front of beego's router, so a beego route registered on exactly this template fails startup with an error naming this field rather than never being reached, see Metric. A pattern that merely happens to match it (/:page) is left alone: it was never meant to be this endpoint. Deprecated: set XManagement.Port, which serves the metrics at /metrics on a port of its own and leaves this path to the application. Until that port is set this field works as it always has, and it is removed in the next major version."
         },
         "Port": {
           "type": [
@@ -405,12 +405,12 @@
             "boolean",
             "string"
           ],
-          "description": "enables the metrics middleware. On by default. When on, MetricPath (/metrics by default) is registered automatically and needs no route of your own.",
+          "description": "decides whether requests are counted: http_requests_total and http_request_duration_seconds. On by default. It is not deprecated along with MetricPath: wherever the metrics are served, this is the switch. Until XManagement.Port is set, it also serves the metrics here, at MetricPath (/metrics by default), with no route to register.",
           "pattern": "\\$\\{"
         },
         "MetricPath": {
           "type": "string",
-          "description": "is the path of the metrics endpoint. Defaults to /metrics, and must start with / while Metric is on. Echo does not reject other spellings, it rewrites them (measured on v4.16.0): writing metrics registers /metrics while the access log skips metrics, so the two no longer match; leaving it empty registers on the root path /, and when the business later registers a home page one of the two silently replaces the other — either the home page is gone or the metrics are. Both spellings are therefore rejected at startup. The framework serves this path itself, so the application must not register a route on it, whatever method: that collision fails startup with an error naming this field. Without the check echo would let the later registration replace the earlier one with no error and no panic — the metrics endpoint would be gone while the path kept being left out of the access log and the tracing, which both go by this field. To keep a route of your own there, move the endpoint with this field or turn it off with Metric: false."
+          "description": "is where this server serves the metrics until XManagement.Port is set; with that port set it has no effect. Defaults to /metrics, and must start with / while Metric is on. Echo does not reject other spellings, it rewrites them (measured on v4.16.0): writing metrics registers /metrics while the access log skips metrics, so the two no longer match; leaving it empty registers on the root path /, and when the business later registers a home page one of the two silently replaces the other — either the home page is gone or the metrics are. Both spellings are therefore rejected at startup. The framework serves this path itself, so the application must not register a route on it, whatever method: that collision fails startup with an error naming this field. Without the check echo would let the later registration replace the earlier one with no error and no panic — the metrics endpoint would be gone while the path kept being left out of the access log and the tracing, which both go by this field. Deprecated: set XManagement.Port, which serves the metrics at /metrics on a port of its own and leaves this path to the application. Until that port is set this field works as it always has, and it is removed in the next major version."
         },
         "Port": {
           "type": [
@@ -586,12 +586,12 @@
             "boolean",
             "string"
           ],
-          "description": "enables the metrics middleware. On by default. When on, MetricPath (/metrics by default) is registered automatically and needs no route of your own.",
+          "description": "decides whether requests are counted: http_requests_total and http_request_duration_seconds. On by default. It is not deprecated along with MetricPath: wherever the metrics are served, this is the switch. Until XManagement.Port is set, it also serves the metrics here, at MetricPath (/metrics by default), with no route to register.",
           "pattern": "\\$\\{"
         },
         "MetricPath": {
           "type": "string",
-          "description": "is the path of the metrics endpoint. Defaults to /metrics, and must start with / while Metric is on. Gin does not reject other spellings, it appends them to / (measured on v1.12.0): writing metrics registers /metrics while the access log skips metrics, so the two no longer match; leaving it empty registers on the root path /, and when the business later registers a home page gin panics inside the business's own routing code, where nothing points at this field. Both spellings are therefore rejected at startup. The framework serves this path itself, so the application must not register a route on it, whatever method: that collision fails startup with an error naming this field. Without the check gin would panic on the duplicate, again from inside the business's own routing code. To keep a route of your own there, move the endpoint with this field or turn it off with Metric: false."
+          "description": "is where this server serves the metrics until XManagement.Port is set; with that port set it has no effect. Defaults to /metrics, and must start with / while Metric is on. Gin does not reject other spellings, it appends them to / (measured on v1.12.0): writing metrics registers /metrics while the access log skips metrics, so the two no longer match; leaving it empty registers on the root path /, and when the business later registers a home page gin panics inside the business's own routing code, where nothing points at this field. Both spellings are therefore rejected at startup. The framework serves this path itself, so the application must not register a route on it, whatever method: that collision fails startup with an error naming this field. Without the check gin would panic on the duplicate, again from inside the business's own routing code. Deprecated: set XManagement.Port, which serves the metrics at /metrics on a port of its own and leaves this path to the application. Until that port is set this field works as it always has, and it is removed in the next major version."
         },
         "Mode": {
           "type": "string",
@@ -1606,6 +1606,28 @@
         "Timezone": {
           "type": "string",
           "description": "is the time zone the log timestamps are rendered in, an IANA name such as Europe/Berlin. Empty means the process's local time zone (usually UTC inside a container). Configuring one that cannot be loaded fails startup outright rather than quietly falling back to local -- that would mean believing the timestamps are Berlin time while they are UTC, an hour or two off with no hint. An image such as scratch or distroless has no /usr/share/zoneinfo, so one line in the caller's own main package is needed to compile the time zone database into the binary (about 400KB): The framework does not compile it in: anyone not using this setting should not carry those 400KB."
+        }
+      },
+      "additionalProperties": false
+    },
+    "XManagement": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "is the management port's configuration.",
+      "properties": {
+        "Host": {
+          "type": "string",
+          "description": "is the address to listen on. Defaults to 0.0.0.0. The port has neither TLS nor authentication, so it must not be reachable from outside the internal network."
+        },
+        "Port": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "description": "is the port to listen on. The metrics are at /metrics there: no route of the application's shares the port, so the path needs no setting. Defaults to 0: there is no such port, and xgin / xecho / xbeego serve the metrics on the application's.",
+          "pattern": "\\$\\{"
         }
       },
       "additionalProperties": false

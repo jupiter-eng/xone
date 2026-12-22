@@ -147,14 +147,20 @@ func accessLog(t *testing.T, p *harness.Process, traceID string) harness.Log {
 // the response reaches the client, so an assertion cannot follow the request straight away
 func waitMetrics(t *testing.T, p *harness.Process, what string, cond func(harness.Metrics) bool) harness.Metrics {
 	t.Helper()
+	return waitMetricsAt(t, p.URL("/metrics"), what, cond)
+}
+
+// waitMetricsAt is waitMetrics for metrics served somewhere other than on the application's port
+func waitMetricsAt(t *testing.T, url, what string, cond func(harness.Metrics) bool) harness.Metrics {
+	t.Helper()
 	deadline := time.Now().Add(waitFor)
 	for {
-		m := p.Metrics(t)
+		m := harness.ScrapeMetrics(t, url)
 		if cond(m) {
 			return m
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("waited %v and /metrics still does not satisfy: %s", waitFor, what)
+			t.Fatalf("waited %v and %s still does not satisfy: %s", waitFor, url, what)
 			return m
 		}
 		time.Sleep(20 * time.Millisecond)

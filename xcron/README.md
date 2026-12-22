@@ -157,8 +157,9 @@ Using xcron brings tracing (it carries xtrace), with no separate import needed.
 
 ### Metrics
 
-xcron exports no metrics: a process running only scheduled jobs has no `/metrics` endpoint, and pulling in a Prometheus
-dependency for it is not worth it. To track duration per job, instrument it inside the job:
+xcron exports no metrics: pulling in a Prometheus dependency for it is not worth it. To track duration per job,
+instrument it inside the job, and set [`XManagement.Port`](../xmanagement/README.md) to have it scraped from a process
+with no web server:
 
 ```go
 start := time.Now()

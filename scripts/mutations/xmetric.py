@@ -68,3 +68,9 @@ mutate("two label sets never share a cache entry", "xmetric/shortcut.go", "./xme
 # own and log_errors_total, which an error-rate alert is built on, became a count of all logging.
 mutate("only Error and above are counted", "xmetric/log_counter.go", "./xmetric", "TestLogCounter_CountsErrorLogs",
        swap('\tif r.Level < slog.LevelError {\n\t\treturn\n\t}\n', ''))
+
+section("The management port")
+# init runs before initXMetric: the handler in effect there is the fallback instance's, and an endpoint holding on to
+# it exports nothing of what the service records
+mutate("the management port serves the instance in effect", "xmetric/xmetric.go", "./xmetric", "TestManagementPort_ServesTheInstanceInEffect",
+       swap('xmanagement.Handle("/metrics", http.HandlerFunc(serveMetrics))', 'xmanagement.Handle("/metrics", active().Handler)'))

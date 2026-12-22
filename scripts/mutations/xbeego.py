@@ -259,3 +259,32 @@ section("the shared word list")
 # name the caller adds is honored by nobody
 mutate("XBeego AddSensitiveNames writes to the shared word list", "xbeego/middleware/redact.go", "./xbeego", "TestAddSensitiveNames",
        swap('{ web.AddSensitiveNames(names...) }', '{}'))
+
+section("the management port")
+# With XManagement.Port set MetricPath is the application's again, and all three places that treat it as
+# the framework's have to let go of it: the endpoint, the access log and the tracing
+mutate("the metrics endpoint leaves the port for the management one", "xbeego/xbeego.go", "./xbeego", "TestManagementPort_LeavesMetricPathToTheApplication",
+       swap('\t\tif c.servesMetrics() {\n\t\t\t// A route of the application', '\t\tif c.Metric {\n\t\t\t// A route of the application'))
+mutate("MetricPath is access-logged once the metrics have moved", "xbeego/xbeego.go", "./xbeego", "TestManagementPort_LeavesMetricPathToTheApplication",
+       swap('\t\t\tif c.servesMetrics() {\n\t\t\t\t// The metrics endpoint is polled', '\t\t\tif c.Metric {\n\t\t\t\t// The metrics endpoint is polled'))
+mutate("MetricPath is traced once the metrics have moved", "xbeego/xbeego.go", "./xbeego", "TestManagementPort_LeavesMetricPathToTheApplication",
+       swap('\tif !c.servesMetrics() {\n', '\tif !c.Metric {\n'))
+# Where the metrics are served and whether requests are counted are two things
+mutate("requests are counted once the metrics have moved", "xbeego/xbeego.go", "./xbeego", "TestManagementPort_LeavesMetricPathToTheApplication",
+       swap('\t\tif c.Metric {\n\t\t\tchain = append(chain, middleware.Metric())', '\t\tif c.servesMetrics() {\n\t\t\tchain = append(chain, middleware.Metric())'))
+mutate("Metric: false counts nothing on the management port either", "xbeego/xbeego.go", "./xbeego", "TestManagementPort_MetricFalseStillCountsNothing",
+       swap('\t\tif c.Metric {\n\t\t\tchain = append(chain, middleware.Metric())', '\t\tif c.Metric || c.metricsMoved {\n\t\t\tchain = append(chain, middleware.Metric())'))
+mutate("CurrentConfig carries that the metrics have moved", "xbeego/xbeego.go", "./xbeego", "TestManagementPort_FollowsTheConfigFileAlone",
+       swap('\tc.metricsMoved = xmanagement.Enabled()\n', '\t_ = xmanagement.Enabled\n'))
+# Asked during assembly instead, a server given its own Config read the file found by default, and
+# xone.Run then refused the one WithConfigPath named
+mutate("a server given its own Config reads no file", "xbeego/xbeego.go", "./xbeego", "TestWithConfig_AssemblesWithoutReadingTheConfigFile",
+       swap('\t\tx.conf, x.confErr = c, err\n', '\t\tc.metricsMoved = xmanagement.Enabled()\n\t\tx.conf, x.confErr = c, err\n'))
+mutate("a MetricPath with no effect is warned about", "xbeego/xbeego.go", "./xbeego", "TestManagementPort_WarnsAboutAMetricPathWithNoEffect",
+       swap('if c.Metric && c.metricsMoved && c.MetricPath != DefaultConfig().MetricPath {', 'if false {'))
+mutate("the warning names the MetricPath the management port took over", "xbeego/xbeego.go", "./xbeego", "TestManagementPort_WarnsAboutAMetricPathWithNoEffect",
+       swap('XManagement.Port", "path", c.MetricPath)', 'XManagement.Port")'))
+mutate("the default MetricPath is not warned about", "xbeego/xbeego.go", "./xbeego", "TestManagementPort_WarnsAboutAMetricPathWithNoEffect",
+       swap('if c.Metric && c.metricsMoved && c.MetricPath != DefaultConfig().MetricPath {', 'if c.Metric && c.metricsMoved {'))
+mutate("a MetricPath is not warned about with metrics off", "xbeego/xbeego.go", "./xbeego", "TestManagementPort_WarnsAboutAMetricPathWithNoEffect",
+       swap('if c.Metric && c.metricsMoved && c.MetricPath != DefaultConfig().MetricPath {', 'if c.metricsMoved && c.MetricPath != DefaultConfig().MetricPath {'))

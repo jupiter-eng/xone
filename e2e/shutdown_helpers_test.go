@@ -27,7 +27,7 @@ import (
 // The cases interrupted during the start work out "which ones should be closed" from it; when the
 // framework gives another package a stop hook, the shutdown order case reports it first and it is
 // added here then
-var stopHookPkgs = []string{"xlog", "xtrace", "xcache", "xgorm", "xredis", "xhttp", "xkafka", "xcron"}
+var stopHookPkgs = []string{"xlog", "xmanagement", "xtrace", "xcache", "xgorm", "xredis", "xhttp", "xkafka", "xcron"}
 
 // stopPairs says which start hook a stop hook pairs with where a package registered more than one
 // pair (docs/guide.md, "A stop hook: pairing and inheriting": the one registered most recently

@@ -31,6 +31,7 @@ import (
 	"github.com/jupiter-eng/xone"
 	"github.com/jupiter-eng/xone/e2e/internal/spanlog"
 	"github.com/jupiter-eng/xone/xecho"
+	"github.com/jupiter-eng/xone/xmetric"
 	"github.com/jupiter-eng/xone/xtrace"
 )
 
@@ -66,6 +67,7 @@ func routes(e *echo.Echo) {
 
 	// Watches the request ctx, so a graceful shutdown lets it finish and a client that left ends it
 	e.GET("/slow", func(c echo.Context) error {
+		defer xmetric.TrackInFlight("slow_inflight")()
 		ms, _ := strconv.Atoi(c.QueryParam("ms"))
 		if ms == 0 {
 			ms = 1000

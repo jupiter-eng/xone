@@ -10,6 +10,28 @@ follow [Semantic Versioning](https://semver.org/). Every module shares one versi
 
 ## [Unreleased]
 
+### Added
+
+- **xmanagement: the metrics on a port of their own.** With `XManagement.Port` set, `/metrics` is served there and no
+  longer by xgin / xecho / xbeego on the application's port, whose `MetricPath` is then a path like any other. Requests
+  are counted as before. A process with no web server, such as a Kafka consumer, can be scraped the same way, and
+  `xmanagement.Handle` puts pprof or any other handler on the port. Not set, which is the default, the metrics stay
+  where they were. The module is in the core and comes along with xmetric. Upgrade every xone module together: with an
+  older xgin / xecho / xbeego next to it, both ports serve the metrics. See `xmanagement/README.md`.
+
+### Changed
+
+- **The core needs Go 1.24 or later**, up from 1.23. The integrations stay at 1.25.
+- **The startup error for a route registered on `MetricPath`** now suggests `XManagement.Port` instead of
+  `Metric: false`, which stops the counting as well.
+
+### Deprecated
+
+- **`XGin.MetricPath`, `XEcho.MetricPath` and `XBeego.MetricPath`**, replaced by `XManagement.Port`. They work as before
+  until it is set, and are removed in the next major version. `Metric` is not deprecated: it decides whether requests are
+  counted, wherever the metrics are served.
+- **`xmetric.Handler()`**, replaced by `XManagement.Port` as well. It works whether or not the port is set.
+
 ## [v1.8.0] - 2026-12-18
 
 ### Added

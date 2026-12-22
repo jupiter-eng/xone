@@ -30,6 +30,7 @@ xone/
 ├── xerror/  xutil/      no third-party dependencies
 ├── xapp/                application identity (name, version); it claims configuration and initializes nothing
 ├── xlog/                logging, built on log/slog, no third-party dependencies
+├── xmanagement/         a port of its own for /metrics and whatever else the operators need, no third-party dependencies
 ├── xflow/               flow orchestration with automatic rollback, no third-party dependencies
 ├── internal/
 │   ├── config/          config loading: locating, profiles / imports, merging, placeholders, strict decoding
@@ -70,7 +71,7 @@ xone/
 │   ├── harness/         starting processes, reading logs / spans / metrics / /proc, a TCP fault proxy, downstream stubs, a load generator
 │   └── compose.yml      the PG / MySQL / Redis / ClickHouse / Kafka the e2e tests need
 ├── config_schema.json   the configuration's JSON Schema, generated from the structs, for IDEs
-├── .github/workflows/   ci.yml: check.sh + test.sh, plus compiling the core separately with Go 1.23; e2e.yml: e2e plus the full mutation run;
+├── .github/workflows/   ci.yml: check.sh + test.sh, plus compiling the core separately with Go 1.24; e2e.yml: e2e plus the full mutation run;
 │                        release.yml: the release button (tag, run e2e, push the tags only; verifying installability is a separate verify job)
 └── scripts/
     ├── check.sh         design constraints compiled into checks

@@ -9,7 +9,8 @@ its README: [xgorm](../xgorm/README.md#troubleshooting) (`unknown Driver=…`) �
 [xtls](../xtls/README.md#troubleshooting) (client-side TLS) ·
 [xgin](../xgin/README.md#troubleshooting) (server certificates) ·
 [xecho](../xecho/README.md#troubleshooting) (server certificates, an XGin block copied over) ·
-[xbeego](../xbeego/README.md#troubleshooting) (what `web.Run` would have set up, duplicated access logs).
+[xbeego](../xbeego/README.md#troubleshooting) (what `web.Run` would have set up, duplicated access logs) ·
+[xmanagement](../xmanagement/README.md#troubleshooting) (the port is taken).
 
 - [Configuration](#configuration)
 - [Taking an instance: C()](#taking-an-instance-c)

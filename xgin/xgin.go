@@ -18,6 +18,7 @@ import (
 	"github.com/jupiter-eng/xone/xgin/middleware"
 	"github.com/jupiter-eng/xone/xgin/trans"
 	"github.com/jupiter-eng/xone/xhook"
+	"github.com/jupiter-eng/xone/xmanagement"
 	"github.com/jupiter-eng/xone/xmetric"
 
 	// Using xgin means tracing is there: xtrace installs the global TracerProvider and Propagator,
@@ -82,6 +83,9 @@ func New() *XGin { return &XGin{} }
 //	c := xgin.CurrentConfig()
 //	c.Host, c.Port = "127.0.0.1", 9090
 //	admin := xgin.New().WithConfig(c).WithRoutes(adminRoutes)
+//
+// One taken from CurrentConfig follows XManagement.Port as well. One taken from DefaultConfig reads
+// no file, so it goes on serving the metrics at MetricPath whatever that port is.
 //
 // It is validated during assembly; when it is invalid, Start returns the error and never listens.
 func (g *XGin) WithConfig(c Config) *XGin {
@@ -168,6 +172,9 @@ func (g *XGin) build() {
 			slog.Warn("xgin invalid config, assembling the engine with defaults; Start will return the error", "error", err)
 		}
 		g.conf, g.confErr = c, err
+		if c.Metric && c.metricsMoved && c.MetricPath != DefaultConfig().MetricPath {
+			slog.Warn("xgin MetricPath has no effect, the metrics are at /metrics on XManagement.Port", "path", c.MetricPath)
+		}
 
 		// Set before gin.New: in debug mode gin.New prints a warning about running in debug mode and
 		// switching to release in production, and then one line per route registered afterwards
@@ -208,7 +215,7 @@ func (g *XGin) build() {
 		}
 		if c.Log {
 			skip := slices.Clone(c.LogSkipPaths)
-			if c.Metric {
+			if c.servesMetrics() {
 				// The metrics endpoint is polled every few seconds by the scraper; logging it is pure noise.
 				skip = append(skip, c.MetricPath)
 			}
@@ -251,7 +258,7 @@ func (g *XGin) build() {
 		// registered before g.extra, where the shared auth a caller mounted with WithMiddleware
 		// applied to business routes and not to /metrics — an endpoint believed to be protected
 		// was in fact open.
-		if c.Metric {
+		if c.servesMetrics() {
 			if metricPathTaken(e, c.MetricPath) {
 				g.confErr = errors.Join(g.confErr, web.MetricPathTaken(ConfigKey, c.MetricPath))
 				slog.Warn("xgin the application already has a route on MetricPath, the metrics endpoint was not registered; Start will return the error",
@@ -292,7 +299,7 @@ func serveMetrics(c *gin.Context) { xmetric.Handler().ServeHTTP(c.Writer, c.Requ
 // route, so the decision is made inside the middleware on the path, comparing URL.Path only, as
 // the access log's SkipPaths does.
 func skipMetrics(c Config, h gin.HandlerFunc) gin.HandlerFunc {
-	if !c.Metric {
+	if !c.servesMetrics() {
 		return h
 	}
 	return func(ctx *gin.Context) {
@@ -373,6 +380,7 @@ func fileConfig() (Config, error) {
 	if err := xconfig.Unmarshal(ConfigKey, &c); err != nil {
 		return DefaultConfig(), err
 	}
+	c.metricsMoved = xmanagement.Enabled()
 	return c, nil
 }
 

@@ -82,8 +82,8 @@ XGin:
   LogResponseHeaders: false  # response headers in the access log (credentials masked), off by default
   LogResponseBody: false   # the response body in the access log, off by default
   Trace: true              # a server span per request, with X-Trace-Id echoed back
-  Metric: true             # request metrics, with MetricPath mounted automatically
-  MetricPath: /metrics     # must start with /; with Metric on it is added to LogSkipPaths automatically
+  Metric: true             # whether requests are counted
+  MetricPath: /metrics     # deprecated: where this port serves the metrics until XManagement.Port is set; must start with /
   ZHTranslations: false    # translate validator's errors into Chinese, see xgin/trans for how to use it
 ```
 
@@ -101,6 +101,9 @@ admin := xgin.New().WithConfig(c).WithRoutes(adminRoutes)
   range, write `private` alongside it (`[private, 203.0.113.0/24]`), and a malformed range fails
   startup. When the internal network also holds untrusted clients (an office network or VPN users
   can reach the service directly), do not use `private`: list the exact ranges, or write `[]`.
+- `Metric` decides whether requests are counted, and [`XManagement.Port`](../xmanagement/README.md) where the
+  metrics are served. Until that port is set they are on this one, at `MetricPath`, which the access
+  log skips by itself. `MetricPath` is deprecated and removed in the next major version.
 - `TLS.ClientCAFile` governs the whole port: `/metrics` requires a client certificate too. Inside a
   handler, `c.Request.TLS.PeerCertificates` says who it is.
 
@@ -276,6 +279,7 @@ empty and the span is not marked as an error, leaving that panic log line as the
 | `xgin http server error` | WARN | `error`: the line net/http reported (`http.Server.ErrorLog`), such as `http: TLS handshake error from 203.0.113.9:1234: EOF` |
 | `xgin received the shutdown signal before starting, the server will not start` | WARN | The stop signal arrived before listening |
 | `xgin invalid config, assembling the engine with defaults; Start will return the error` | WARN | `error`; with an invalid config `Engine()` assembles from the defaults and `Start` returns that error |
+| `xgin MetricPath has no effect, the metrics are at /metrics on XManagement.Port` | WARN | `path`: the configured `MetricPath`, which is not the default and no longer serves anything; see [xmanagement](../xmanagement/README.md) |
 | `xgin failed to register the zh validation translator` | WARN | `error`; `ZHTranslations` is on and the translator could not be installed. The server starts, and `trans.ToZH` hands validation errors back untranslated |
 
 The global logging conventions (`trace_id` injection, `xlog.AddKV`, the framework's start and stop
@@ -395,11 +399,12 @@ interface fails on plain gin too.
 mounted on the root path `/`, where gin panics inside the business's own routing code when a home
 page is registered later. So both fail while the config is read.
 
-The framework mounts that path itself, so **a route of your own on it fails startup**, whatever
-method it was registered for — gin would otherwise panic on the duplicate, again out of your own
-routing code and with nothing in the message pointing at this field. The endpoint is mounted after
-`WithRoutes` so that the collision is seen rather than run into; your middleware still covers it.
-xecho and xbeego report the same sentence, where the collision would otherwise be silent.
+Unless `XManagement.Port` is set, the framework mounts that path itself, so **a route of your own
+on it fails startup**, whatever method it was registered for — gin would otherwise panic on the
+duplicate, again out of your own routing code and with nothing in the message pointing at this
+field. The endpoint is mounted after `WithRoutes` so that the collision is seen rather than run
+into; your middleware still covers it. xecho and xbeego report the same sentence, where the
+collision would otherwise be silent.
 
 **`Mode`** is set before `gin.New`: in debug mode `gin.New` prints a warning and then one line per
 route registered afterwards. `gin.SetMode` is process-wide.
@@ -444,7 +449,7 @@ written explicitly: defaults change with Go versions.
 | `read TLS.ClientCAFile: ...` / `TLS.ClientCAFile ... contains no PEM certificate` (XGin) | The CA file cannot be read, or holds no PEM certificate | Check the path and the contents; the server does not listen |
 | `field CertFile not found in type xgin.Config (did you mean TLS.CertFile? move it under TLS:)` (same for `KeyFile`, `ClientCAFile`, `MinVersion`) | Written at the top level of `XGin`, while these belong to the `TLS:` block | Indent those lines into the `TLS:` block, see [Configuration](#configuration) |
 | `TrustedProxies entry "::ffff:10.0.0.1" is an IPv4-mapped IPv6 address; write it as 10.0.0.1` (XGin) | An IPv4-mapped IPv6 address or range in `TrustedProxies` | Write it as the message says: `::ffff:10.0.0.1` → `10.0.0.1`, `::ffff:10.0.0.0/104` → `10.0.0.0/8` |
-| `XGin.MetricPath="/metrics" is already registered as a route by the application` | The application registers a route on the path the framework serves the metrics endpoint on | Move one of the two (`MetricPath`, or your own route), or turn the endpoint off with `Metric: false` |
+| `XGin.MetricPath="/metrics" is already registered as a route by the application` | The application registers a route on the path the framework serves the metrics endpoint on | Set [`XManagement.Port`](../xmanagement/README.md) to serve the metrics on a port of their own, or give the route another path |
 | `gin validator is disabled (gin.DisableBindValidation), there is nothing to translate` (xgin) | `ZHTranslations: true` while the application has turned gin's own validator off with `gin.DisableBindValidation()` | Drop that call, or turn `ZHTranslations` off. It is a WARN during assembly rather than a startup failure: the server runs and validation errors stay untranslated |
 
 The `N handler(s) still running when the shutdown deadline passed` on shutdown is covered in
