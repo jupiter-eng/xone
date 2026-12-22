@@ -84,6 +84,9 @@ func New() *XGin { return &XGin{} }
 //	c.Host, c.Port = "127.0.0.1", 9090
 //	admin := xgin.New().WithConfig(c).WithRoutes(adminRoutes)
 //
+// One taken from CurrentConfig follows XManagement.Port as well. One taken from DefaultConfig reads
+// no file, so it goes on serving the metrics at MetricPath whatever that port is.
+//
 // It is validated during assembly; when it is invalid, Start returns the error and never listens.
 func (g *XGin) WithConfig(c Config) *XGin {
 	g.override = &c

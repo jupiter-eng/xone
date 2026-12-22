@@ -13,10 +13,10 @@ const ConfigKey = "XManagement"
 
 // Config is the management port's configuration.
 type Config struct {
-	// Port is the port to listen on. Defaults to 0: there is no such port, and xgin / xecho / xbeego serve the metrics
-	// at MetricPath on the application's.
+	// Port is the port to listen on. The metrics are at /metrics there: no route of the application's shares the port,
+	// so the path needs no setting.
 	//
-	// Set, it serves the metrics at /metrics, and MetricPath on the application's port is left to the application.
+	// Defaults to 0: there is no such port, and xgin / xecho / xbeego serve the metrics on the application's.
 	Port int `yaml:"Port"`
 
 	// Host is the address to listen on. Defaults to 0.0.0.0.

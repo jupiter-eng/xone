@@ -27,9 +27,10 @@ follow [Semantic Versioning](https://semver.org/). Every module shares one versi
 
 ### Deprecated
 
-- **`XGin.MetricPath`, `XEcho.MetricPath`, `XBeego.MetricPath` and `xmetric.Handler()`**, all replaced by
-  `XManagement.Port`. They work as before until it is set; `xmetric.Handler()` works either way. `Metric` is not
-  deprecated: it decides whether requests are counted, wherever the metrics are served.
+- **`XGin.MetricPath`, `XEcho.MetricPath` and `XBeego.MetricPath`**, replaced by `XManagement.Port`. They work as before
+  until it is set, and are removed in the next major version. `Metric` is not deprecated: it decides whether requests are
+  counted, wherever the metrics are served.
+- **`xmetric.Handler()`**, replaced by `XManagement.Port` as well. It works whether or not the port is set.
 
 ## [v1.8.0] - 2026-12-18
 

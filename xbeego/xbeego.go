@@ -88,6 +88,9 @@ func New() *XBeego { return &XBeego{} }
 //	c.Host, c.Port = "127.0.0.1", 9090
 //	admin := xbeego.New().WithConfig(c)
 //
+// One taken from CurrentConfig follows XManagement.Port as well. One taken from DefaultConfig reads
+// no file, so it goes on serving the metrics at MetricPath whatever that port is.
+//
 // It is validated during assembly; when it is invalid, Start returns the error and never listens.
 func (x *XBeego) WithConfig(c Config) *XBeego {
 	x.override = &c

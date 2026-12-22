@@ -171,17 +171,16 @@ type Config struct {
 	// longer carries X-Trace-Id back.
 	Trace bool `yaml:"Trace"`
 
-	// Metric enables the metrics middleware. On by default.
+	// Metric decides whether requests are counted: http_requests_total and
+	// http_request_duration_seconds. On by default. It is not deprecated along with MetricPath:
+	// wherever the metrics are served, this is the switch.
 	//
-	// When on, MetricPath (/metrics by default) is registered automatically and needs no route of
-	// your own.
-	//
-	// With XManagement.Port set the middleware records as before, while the metrics are served on
-	// that port and not here.
+	// Until XManagement.Port is set, it also serves the metrics here, at MetricPath (/metrics by
+	// default), with no route to register.
 	Metric bool `yaml:"Metric"`
 
-	// MetricPath is the path of the metrics endpoint. Defaults to /metrics, and must start with /
-	// while Metric is on.
+	// MetricPath is where this server serves the metrics until XManagement.Port is set; with that
+	// port set it has no effect. Defaults to /metrics, and must start with / while Metric is on.
 	//
 	// Gin does not reject other spellings, it appends them to / (measured on v1.12.0): writing
 	// metrics registers /metrics while the access log skips metrics, so the two no longer match;
@@ -194,8 +193,8 @@ type Config struct {
 	// check gin would panic on the duplicate, again from inside the business's own routing code.
 	//
 	// Deprecated: set XManagement.Port, which serves the metrics at /metrics on a port of its own
-	// and leaves this path to the application. While that port is not set, this field works as it
-	// always has.
+	// and leaves this path to the application. Until that port is set this field works as it always
+	// has, and it is removed in the next major version.
 	MetricPath string `yaml:"MetricPath"`
 
 	// ZHTranslations translates validator's errors into Chinese. Off by default.

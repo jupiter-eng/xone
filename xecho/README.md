@@ -90,8 +90,8 @@ XEcho:
   LogResponseHeaders: false  # response headers in the access log (credentials masked), off by default
   LogResponseBody: false   # the response body in the access log, off by default
   Trace: true              # a server span per request, with X-Trace-Id echoed back
-  Metric: true             # request metrics, with MetricPath mounted automatically unless XManagement.Port is set
-  MetricPath: /metrics     # deprecated, set XManagement.Port instead; must start with /, added to LogSkipPaths automatically
+  Metric: true             # whether requests are counted
+  MetricPath: /metrics     # deprecated: where this port serves the metrics until XManagement.Port is set; must start with /
 ```
 
 Compared with the XGin block, three fields are missing and writing them fails startup: `Mode`,
@@ -114,8 +114,9 @@ admin := xecho.New().WithConfig(c).WithRoutes(adminRoutes)
   range, write `private` alongside it (`[private, 203.0.113.0/24]`), and a malformed range fails
   startup. When the internal network also holds untrusted clients (an office network or VPN users
   can reach the service directly), do not use `private`: list the exact ranges, or write `[]`.
-- `MetricPath` is deprecated. [`XManagement.Port`](../xmanagement/README.md) serves the metrics on a port
-  of their own and leaves this path to the application; until it is set, `MetricPath` works as before.
+- `Metric` decides whether requests are counted, and [`XManagement.Port`](../xmanagement/README.md) where the
+  metrics are served. Until that port is set they are on this one, at `MetricPath`, which the access
+  log skips by itself. `MetricPath` is deprecated and removed in the next major version.
 - `TLS.ClientCAFile` governs the whole port: `/metrics` requires a client certificate too. Inside
   a handler, `c.Request().TLS.PeerCertificates` says who it is.
 - xgin, xecho and xbeego can be used in one process: their config blocks are separate (`XGin` /

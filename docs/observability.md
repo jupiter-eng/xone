@@ -114,9 +114,13 @@ Each module's own logs are under "Observability" in its README:
 
 ## Metrics
 
-They are served at `/metrics`: on a port of its own once [`XManagement.Port`](../xmanagement/README.md) is
-set, which a process with no web server can do as well, and otherwise on the application's port by
-xgin / xecho / xbeego.
+Three settings, each deciding one thing:
+
+| What | Where it is set |
+|---|---|
+| Where the metrics are served | [`XManagement.Port`](../xmanagement/README.md), at `/metrics`, in a process with a web server or without. Until it is set, xgin / xecho / xbeego serve them on the application's port |
+| Their prefix, constant labels and buckets | [`XMetric`](../xmetric/README.md#configuration) |
+| Whether a component records any | `Metric` in the block of that component, such as `XGin.Metric` for requests and `XGorm.Metric` for the connection pool; on by default |
 
 Every metric the framework ships carries `XMetric.ConstLabels`; apart from client_golang's own
 `go_*` / `process_*`, the names are also prefixed with `XMetric.Namespace` when one is set:
